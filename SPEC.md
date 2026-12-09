@@ -84,7 +84,7 @@ A ball has **crossed** once it is entirely above the dashed line.
 
 ## Redo
 
-- **Optional setting** (part of the settings code, `-R0`/`-R1`); **off in Classic**.
+- **Optional setting** (part of the settings code, `-R0`/`-R1`); **off in Original**.
 - When on: **one redo per shot.** After a shot resolves (placed, or game over), a Redo
   button appears until the next shot is fired.
 - Redo restores the full state from just before the shot (board, score, numbers,
@@ -96,12 +96,12 @@ A ball has **crossed** once it is entirely above the dashed line.
 
 - Score = number of balls cleared.
 - Game over only by the dashed-line rules above.
-- Game-over screen: score, settings code, best for these settings, Redo (if
+- Game-over screen: score, settings summary, best for these settings, Redo (if
   still available for that shot), Play again, Settings.
 
 ## Settings (start screen)
 
-| Setting | Range | Step | Classic |
+| Setting | Range | Step | Original |
 |---|---|---|---|
 | Width | 0.6 – 2.0 | 0.1 | 1.0 |
 | Height | 0.6 – 2.0 | 0.1 | 1.0 |
@@ -109,12 +109,21 @@ A ball has **crossed** once it is entirely above the dashed line.
 | Power | 0.6 – 3.0 | 0.1 | 1.4 |
 | Redo | off / one per shot | – | off |
 
-- "Classic" button resets all four.
-- Settings code shown everywhere, e.g. `W10-H10-B05-P14-R0`.
+- Labels: Board width, Board height, Ball size, Shot power. Values are shown as a
+  **percentage of the original** (e.g. Width 120%, Ball 60%).
+- "Reset to original" button resets all four and redo.
+- Players see a **readable summary** rather than the code: "Original" when nothing
+  is changed, otherwise only what differs, e.g. "Width 120% · Ball 60% · Redo on"
+  (top bar, settings, game over, score sheet, live lobby/result).
+- The code (e.g. `W10-H10-B05-P14-R0`) is still the key for high scores and is
+  used for sharing: **Share these settings** gives a link `…/#s=CODE` (phone share
+  sheet, or copied). Opening it loads those settings (saved), with a short message;
+  a bad code says so. Hidden while setting up a live match.
+- Score sheet: tapping a row loads its settings.
 
 ## Speed (menu, not part of the settings code)
 
-| Speed | Classic straight-up shot |
+| Speed | Original straight-up shot |
 |---|---|
 | Normal (default) | 6 s |
 | Fast | 3 s |

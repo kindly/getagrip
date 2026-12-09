@@ -31,6 +31,11 @@
     font-size: 28px; font-weight: 800; letter-spacing: .05em; pointer-events: none;
     opacity: 0; transition: opacity .25s; text-shadow: 0 2px 12px #000; }
   #toast.show { opacity: 1; }
+  #toast { z-index: 40; max-width: 90vw; text-align: center; }
+  #toast.long { font-size: 17px; font-weight: 600; letter-spacing: 0; padding: 10px 14px;
+    background: rgba(20, 20, 24, .95); border: 1px solid #444; border-radius: 10px; }
+  #hudMeta { min-width: 0; }
+  #hudMeta div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .screen { position: fixed; inset: 0; background: rgba(8, 8, 10, .94); display: flex;
     align-items: center; justify-content: center; padding: 20px; z-index: 10; }
   .panel { width: min(440px, 100%); max-height: 100%; overflow: auto;
@@ -39,7 +44,7 @@
   .panel h2 { font-size: 22px; font-weight: 800; }
   .muted { opacity: .65; font-size: 13px; }
   .code { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .03em; }
-  .setting { display: grid; grid-template-columns: 5.5em 2.4em 1fr 2.4em 3.6em;
+  .setting { display: grid; grid-template-columns: 6.2em 2.4em 1fr 2.4em 3.6em;
     align-items: center; gap: 8px; }
   .setting button { padding: 6px 0; }
   .setting .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
@@ -99,11 +104,12 @@
     <div id="settingRows"></div>
     <div class="seg" id="redoRow"><span>Redo</span></div>
     <div class="seg" id="speedRow"><span>Speed</span></div>
-    <div class="muted">Settings code: <span id="settingsCode" class="code"></span>
+    <div class="muted">Settings: <span id="settingsCode"></span>
       · best: <b id="settingsBest">–</b></div>
     <p id="liveSetNote" class="muted" hidden>Live match settings: your friend sees these change as you set them. Speed is just for you.</p>
     <div class="buttons">
-      <button id="classicBtn">Classic</button>
+      <button id="classicBtn">Reset to original</button>
+      <button id="shareSetBtn">Share these settings</button>
       <button id="scoresBtn">Score sheet</button>
     </div>
     <div class="buttons" id="soloLiveRow">
@@ -123,9 +129,9 @@
 <section id="scoresScreen" class="screen" hidden>
   <div class="panel">
     <h2>Score sheet</h2>
-    <p class="muted">Top score for each settings combination played on this device.</p>
+    <p class="muted">Top score for each settings combination played on this device. Tap a row to play those settings.</p>
     <table>
-      <thead><tr><th>Code</th><th>Date</th><th style="text-align:right">Best</th><th></th></tr></thead>
+      <thead><tr><th>Settings</th><th>Date</th><th style="text-align:right">Best</th><th></th></tr></thead>
       <tbody id="scoresBody"></tbody>
     </table>
     <p id="scoresEmpty" class="muted">No games yet.</p>
@@ -137,7 +143,7 @@
   <div class="panel" style="text-align:center">
     <h2>Game over</h2>
     <div id="overScore">0</div>
-    <div class="muted"><span id="overCode" class="code"></span> · best <b id="overBest"></b>
+    <div class="muted"><span id="overCode"></span> · best <b id="overBest"></b>
       <span id="overNew" hidden> · new best!</span></div>
     <div class="buttons">
       <button id="overRedoBtn" class="redo">Redo shot</button>
@@ -182,7 +188,7 @@
 <section id="liveMenuScreen" class="screen" hidden>
   <div class="panel">
     <h2>Live match</h2>
-    <p class="muted"><span id="liveMenuCode" class="code"></span></p>
+    <p class="muted"><span id="liveMenuCode"></span></p>
     <div class="buttons"><button id="liveMenuLeave">Leave match</button><button id="liveMenuResume" class="primary">Resume</button></div>
   </div>
 </section>
@@ -190,7 +196,7 @@
 <section id="resultScreen" class="screen" hidden>
   <div class="panel">
     <div id="resultVerdict"></div>
-    <div class="muted" style="text-align:center"><span id="resultCode" class="code"></span></div>
+    <div class="muted" style="text-align:center"><span id="resultCode"></span></div>
     <div class="boards">
       <div><div class="who">You</div><div class="sc" id="resultMe"></div><canvas id="resultMeCanvas"></canvas></div>
       <div><div class="who" id="resultPeerWho">Friend</div><div class="sc" id="resultPeer"></div><canvas id="resultPeerCanvas"></canvas></div>
@@ -225,11 +231,13 @@ const SPIN = 0.5;                            // how fast numbers rotate while ro
 const SWEEP_TIME = 5;                        // turret: seconds from one side to the other
 
 const SETTINGS = [
-  { key: "w", label: "Width",  min: 6, max: 20, def: 10, fmt: v => (v / 10).toFixed(1) },
-  { key: "h", label: "Height", min: 6, max: 20, def: 10, fmt: v => (v / 10).toFixed(1) },
-  { key: "b", label: "Ball",   min: 2, max: 12, def: 5,  fmt: v => (v / 100).toFixed(2) },
-  { key: "p", label: "Power",  min: 6, max: 30, def: 14, fmt: v => (v / 10).toFixed(1) },
+  { key: "w", label: "Board width",  short: "Width",  min: 6, max: 20, def: 10 },
+  { key: "h", label: "Board height", short: "Height", min: 6, max: 20, def: 10 },
+  { key: "b", label: "Ball size",    short: "Ball",   min: 2, max: 12, def: 5 },
+  { key: "p", label: "Shot power",   short: "Power",  min: 6, max: 30, def: 14 },
 ];
+// Values are shown as a percentage of the original setting.
+for (const d of SETTINGS) d.fmt = v => `${Math.round(v / d.def * 100)}%`;
 const CLASSIC = { ...Object.fromEntries(SETTINGS.map(s => [s.key, s.def])), r: 0 };   // r: redo allowed (0/1)
 const LS_SETTINGS = "grip321.settings";
 const LS_SCORES = "grip321.scores";
@@ -249,6 +257,23 @@ const speedOf = key => SPEEDS.find(s => s.key === key) || SPEEDS[0];
 
 const pad2 = v => String(v).padStart(2, "0");
 const codeOf = s => `W${pad2(s.w)}-H${pad2(s.h)}-B${pad2(s.b)}-P${pad2(s.p)}-R${s.r ? 1 : 0}`;
+// Inverse of codeOf; null if the text isn't a valid code. Values are clamped.
+function parseCode(text) {
+  const m = /^W(\d{2})-H(\d{2})-B(\d{2})-P(\d{2})-R([01])$/i.exec(String(text).trim());
+  if (!m) return null;
+  const s = { r: +m[5] };
+  SETTINGS.forEach((d, i) => { s[d.key] = Math.min(d.max, Math.max(d.min, +m[i + 1])); });
+  return s;
+}
+// Readable form of a settings code: "Original", or only what differs from it.
+function describeCode(code) {
+  const s = parseCode(code);
+  if (!s) return code;
+  const parts = SETTINGS.filter(d => s[d.key] !== d.def).map(d => `${d.short} ${d.fmt(s[d.key])}`);
+  if (s.r) parts.push("Redo on");
+  return parts.length ? parts.join(" · ") : "Original";
+}
+const describe = s => describeCode(codeOf(s));
 
 // Friction: dv/dt = -v/tau - c  (drag proportional to speed, plus a small
 // constant part so the ball actually comes to rest). The constant part is 1% of
@@ -982,24 +1007,28 @@ function updateHud() {
   if (!G) return;
   $("hudScore").textContent = G.score;
   const best = bestFor(G.code);
-  $("hudMeta").innerHTML = `<span class="code">${G.code}</span><br>best ${best ? best.score : "–"}`;
+  const [l1, l2] = [document.createElement("div"), document.createElement("div")];
+  l1.textContent = describeCode(G.code); l1.title = l1.textContent;
+  l2.textContent = `best ${best ? best.score : "–"}`;
+  $("hudMeta").replaceChildren(l1, l2);
   $("redoBtn").hidden = !(G.canRedo && G.phase === "aim");
   $("peerBtn").hidden = !G.live;
   $("peerScore").textContent = M.peer.score + (M.peer.lost ? "?" : M.peer.done ? "✓" : "");
 }
 
 let toastTimer = 0;
-function toast(msg) {
+function toast(msg, ms = 900) {
   const t = $("toast");
   t.textContent = msg;
+  t.classList.toggle("long", msg.length > 20);
   t.classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove("show"), 900);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms);
 }
 
 function showOver(isNew) {
   $("overScore").textContent = G.score;
-  $("overCode").textContent = G.code;
+  $("overCode").textContent = describeCode(G.code);
   const best = bestFor(G.code);
   $("overBest").textContent = best ? best.score : G.score;
   $("overNew").hidden = !isNew;
@@ -1071,7 +1100,7 @@ let liveSettingsMode = false;
 function setSettingsMode(live) {
   liveSettingsMode = live;
   $("liveSetNote").hidden = $("liveSetRow").hidden = !live;
-  $("soloLiveRow").hidden = $("soloPlayRow").hidden = $("scoresBtn").hidden = live;
+  $("soloLiveRow").hidden = $("soloPlayRow").hidden = $("scoresBtn").hidden = $("shareSetBtn").hidden = live;
 }
 function refreshSettings() {
   if (liveSettingsMode) sendMatchSettings();
@@ -1079,7 +1108,7 @@ function refreshSettings() {
   for (const b of $("speedRow").querySelectorAll("button")) b.classList.toggle("on", b.dataset.key === settings.speed);
   for (const b of $("redoRow").querySelectorAll("button")) b.classList.toggle("on", +b.dataset.v === settings.r);
   const code = codeOf(settings);
-  $("settingsCode").textContent = code;
+  $("settingsCode").textContent = describeCode(code);
   const best = bestFor(code);
   $("settingsBest").textContent = best ? best.score : "–";
   const resumable = G && G.phase !== "dead" && G.code === code;
@@ -1100,9 +1129,11 @@ function openScores() {
   body.innerHTML = "";
   for (const [code, e] of rows) {
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td class="code">${code}</td><td>${e.date}</td><td class="num">${e.score}</td>
+    tr.innerHTML = `<td></td><td>${e.date}</td><td class="num">${e.score}</td>
       <td><button>Load</button></td>`;
-    tr.querySelector("button").onclick = () => {
+    tr.firstChild.textContent = describeCode(code);
+    tr.style.cursor = "pointer";
+    tr.onclick = () => {
       if (e.settings) { settings = { ...settings, ...e.settings }; saveJSON(LS_SETTINGS, settings); }
       hide(scoresScreen); openSettings();
     };
@@ -1277,9 +1308,9 @@ function onConnected() {
   showLivePart("liveLobby");
   $("lobbyStart").hidden = $("lobbyChange").hidden = M.role !== "host";
   $("lobbyText").textContent = M.role === "host"
-    ? `Connected! The match will use your settings: ${codeOf(cleanSettings(settings))}.`
+    ? `Connected! The match will use your settings: ${describe(cleanSettings(settings))}.`
     : "Connected! Waiting for your friend to start the match…" +
-      (M.nextS ? ` Settings: ${codeOf(M.nextS)}.` : "");
+      (M.nextS ? ` Settings: ${describe(M.nextS)}.` : "");
 }
 
 function connectionLost(why) {
@@ -1435,13 +1466,13 @@ function refreshResult() {
   $("resultMe").textContent = me;
   $("resultPeer").textContent = P.score;
   $("resultPeerWho").textContent = P.lost ? "Friend (disconnected)" : "Friend";
-  $("resultCode").textContent = G.code;
+  $("resultCode").textContent = describeCode(G.code);
   $("resultVerdict").textContent = me > P.score ? "You win!" : me < P.score ? "Your friend wins" : "It's a draw";
   const next = M.role === "host" ? cleanSettings(settings) : (M.nextS || M.s);
   $("resultRematch").hidden = $("resultChange").hidden = M.role !== "host";
   $("resultRematch").disabled = $("resultChange").disabled = P.lost;
   $("resultNote").textContent = P.lost ? "The connection is gone; make a new invite to play again."
-    : (M.role === "host" ? "" : "Waiting for your friend to start the next match… ") + `Next match: ${codeOf(next)}`;
+    : (M.role === "host" ? "" : "Waiting for your friend to start the next match… ") + `Next match: ${describe(next)}`;
   for (const [id, B] of [["resultMeCanvas", { ...G, shot: null, phase: "dead", lineFlash: 0 }], ["resultPeerCanvas", { ...peerBoard(), lineFlash: 0 }]]) {
     const cv = $(id); fitCanvas(cv); drawScene(cv.getContext("2d"), cv, B);
   }
@@ -1488,7 +1519,7 @@ for (const id of ["inviteShare", "answerShare"]) if (!navigator.share) $(id).hid
 $("menuBtn").onclick = () => {
   if (G && G.live) {
     Music.stop();
-    $("liveMenuCode").textContent = G.code;
+    $("liveMenuCode").textContent = describeCode(G.code);
     hideScreens(); show(liveMenuScreen);
   } else openSettings();
 };
@@ -1498,6 +1529,13 @@ $("overAgainBtn").onclick = () => { hide(overScreen); newGame(G.s); Music.start(
 $("overSettingsBtn").onclick = openSettings;
 $("classicBtn").onclick = () => { settings = { ...CLASSIC, speed: settings.speed }; saveJSON(LS_SETTINGS, settings); refreshSettings(); };
 $("scoresBtn").onclick = openScores;
+$("shareSetBtn").onclick = async () => {
+  const url = `${location.origin}${location.pathname}#s=${codeOf(settings)}`;
+  const text = `Get a Grip settings: ${describe(settings)}`;
+  if (navigator.share) { navigator.share({ title: "Get a Grip", text, url }).catch(() => {}); return; }
+  try { await navigator.clipboard.writeText(url); toast("Link copied"); }
+  catch { window.prompt("Copy this link:", url); }
+};
 $("scoresBackBtn").onclick = openSettings;
 $("playBtn").onclick = () => { hide(settingsScreen); newGame(settings); Music.start(); };
 $("resumeBtn").onclick = () => { hide(settingsScreen); updateHud(); Music.start(); };
@@ -1524,6 +1562,13 @@ buildSpeedRow();
 buildRedoRow();
 refreshSettings();
 resize();
+if (location.hash.startsWith("#s=")) {
+  const s = parseCode(decodeURIComponent(location.hash.slice(3)));
+  history.replaceState(null, "", location.pathname + location.search);
+  if (s) { settings = { ...settings, ...s }; saveJSON(LS_SETTINGS, settings); refreshSettings();
+    toast(`Settings loaded: ${describe(settings)}`, 3000); }
+  else toast("That settings link didn't work", 3000);
+}
 if (location.hash.startsWith("#join=")) {
   const code = decodeURIComponent(location.hash.slice(6));
   history.replaceState(null, "", location.pathname + location.search);
