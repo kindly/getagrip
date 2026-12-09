@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0d">
+<title>Get a Grip</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #0b0b0d; color: #eee;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overscroll-behavior: none; }
+  body { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #app { position: fixed; inset: 0; display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #hud { height: 56px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px; }
+  #hudScore { font-size: 30px; font-weight: 800; min-width: 2ch; text-align: right; }
+  #hudMeta { flex: 1; font-size: 12px; opacity: .7; line-height: 1.35; }
+  canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; }
+  button { font: inherit; color: inherit; background: #222; border: 1px solid #444;
+    border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.primary { background: #fff; color: #000; border-color: #fff; font-weight: 700; }
+  #muteBtn.off { opacity: .4; text-decoration: line-through; }
+  button.redo { background: #ff5fd2; color: #000; border: none; font-weight: 800; }
+  [hidden] { display: none !important; }
+  #toast { position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%);
+    font-size: 28px; font-weight: 800; letter-spacing: .05em; pointer-events: none;
+    opacity: 0; transition: opacity .25s; text-shadow: 0 2px 12px #000; }
+  #toast.show { opacity: 1; }
+  .screen { position: fixed; inset: 0; background: rgba(8, 8, 10, .94); display: flex;
+    align-items: center; justify-content: center; padding: 20px; z-index: 10; }
+  .panel { width: min(440px, 100%); max-height: 100%; overflow: auto;
+    display: flex; flex-direction: column; gap: 14px; }
+  .panel h1 { font-size: 32px; font-weight: 900; letter-spacing: .02em; }
+  .panel h2 { font-size: 22px; font-weight: 800; }
+  .muted { opacity: .65; font-size: 13px; }
+  .code { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .03em; }
+  .setting { display: grid; grid-template-columns: 5.5em 2.4em 1fr 2.4em 3.6em;
+    align-items: center; gap: 8px; }
+  .setting button { padding: 6px 0; }
+  .setting .val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .setting input { width: 100%; accent-color: #fff; }
+  .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+  .buttons button { flex: 1; padding: 12px 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid #2a2a2e; text-align: left; }
+  th { font-weight: 600; opacity: .7; font-size: 12px; }
+  td.num { text-align: right; font-weight: 800; font-size: 18px; }
+  td button { padding: 4px 10px; font-size: 13px; }
+  .seg { display: flex; gap: 6px; align-items: center; }
+  .seg span { width: 5.5em; }
+  .seg button { flex: 1; padding: 8px 0; }
+  .seg button.on { background: #fff; color: #000; border-color: #fff; font-weight: 700; }
+  textarea { width: 100%; font: 12px ui-monospace, Menlo, Consolas, monospace; color: #eee;
+    background: #151518; border: 1px solid #444; border-radius: 8px; padding: 8px; resize: none;
+    word-break: break-all; user-select: text; -webkit-user-select: text; }
+  .panel p b { font-weight: 800; }
+  button.peer { background: #1d2a3a; border-color: #3a5878; touch-action: none; -webkit-touch-callout: none; }
+  #peekLayer { position: fixed; left: 0; right: 0; bottom: 0; top: calc(56px + env(safe-area-inset-top));
+    z-index: 15; background: #0b0b0d; cursor: pointer; }
+  #peekLayer canvas { width: 100%; height: 100%; display: block; }
+  #peekLabel { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font-weight: 800;
+    font-size: 14px; letter-spacing: .08em; color: #8fc3ff; }
+  #countdown { position: fixed; inset: 0; z-index: 30; pointer-events: none; background: rgba(0, 0, 0, .35); }
+  #countdown canvas { width: 100%; height: 100%; display: block; }
+  .boards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center; }
+  .boards canvas { width: 100%; aspect-ratio: 1 / 1.2; display: block; background: #0b0b0d; border-radius: 8px; }
+  .boards .who { font-size: 13px; opacity: .7; }
+  .boards .sc { font-size: 36px; font-weight: 900; }
+  #resultVerdict { font-size: 28px; font-weight: 900; text-align: center; }
+  #overScore { font-size: 64px; font-weight: 900; line-height: 1; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <button id="menuBtn" aria-label="Menu">☰</button>
+    <div id="hudScore">0</div>
+    <div id="hudMeta"></div>
+    <button id="peerBtn" class="peer" hidden title="See your friend's board">👁 <span id="peerScore">0</span></button>
+    <button id="redoBtn" class="redo" hidden>Redo</button>
+    <button id="muteBtn" aria-label="Music on/off">♪</button>
+  </header>
+  <canvas id="c"></canvas>
+</div>
+<div id="toast"></div>
+
+
+<section id="settingsScreen" class="screen">
+  <div class="panel">
+    <h1>Get a Grip</h1>
+    <p class="muted">Tap to fire. Every ball starts at 3 and loses one per hit; hit a 1 to clear it for a point.
+      Touch the dashed line on the way back and it's over. Redo (optional): one per shot.
+      On a keyboard: Space fires, R redoes.</p>
+    <div id="settingRows"></div>
+    <div class="seg" id="redoRow"><span>Redo</span></div>
+    <div class="seg" id="speedRow"><span>Speed</span></div>
+    <div class="muted">Settings code: <span id="settingsCode" class="code"></span>
+      · best: <b id="settingsBest">–</b></div>
+    <p id="liveSetNote" class="muted" hidden>Live match settings: your friend sees these change as you set them. Speed is just for you.</p>
+    <div class="buttons">
+      <button id="classicBtn">Classic</button>
+      <button id="scoresBtn">Score sheet</button>
+    </div>
+    <div class="buttons" id="soloLiveRow">
+      <button id="liveBtn">Play live with a friend</button>
+    </div>
+    <div class="buttons" id="soloPlayRow">
+      <button id="resumeBtn">Resume</button>
+      <button id="playBtn" class="primary">New game</button>
+    </div>
+    <div class="buttons" id="liveSetRow" hidden>
+      <button id="liveSetBack">Back</button>
+      <button id="liveSetStart" class="primary">Start match</button>
+    </div>
+  </div>
+</section>
+
+<section id="scoresScreen" class="screen" hidden>
+  <div class="panel">
+    <h2>Score sheet</h2>
+    <p class="muted">Top score for each settings combination played on this device.</p>
+    <table>
+      <thead><tr><th>Code</th><th>Date</th><th style="text-align:right">Best</th><th></th></tr></thead>
+      <tbody id="scoresBody"></tbody>
+    </table>
+    <p id="scoresEmpty" class="muted">No games yet.</p>
+    <div class="buttons"><button id="scoresBackBtn">Back</button></div>
+  </div>
+</section>
+
+<section id="overScreen" class="screen" hidden>
+  <div class="panel" style="text-align:center">
+    <h2>Game over</h2>
+    <div id="overScore">0</div>
+    <div class="muted"><span id="overCode" class="code"></span> · best <b id="overBest"></b>
+      <span id="overNew" hidden> · new best!</span></div>
+    <div class="buttons">
+      <button id="overRedoBtn" class="redo">Redo shot</button>
+      <button id="overFinishBtn" hidden>Finish</button>
+    </div>
+    <p id="overLive" class="muted" hidden></p>
+    <div class="buttons" id="overLiveBtns" hidden>
+      <button id="overPeekBtn" class="peer">👁 Watch your friend</button>
+    </div>
+    <div class="buttons" id="overSoloBtns">
+      <button id="overSettingsBtn">Settings</button>
+      <button id="overAgainBtn" class="primary">Play again</button>
+    </div>
+  </div>
+</section>
+
+<section id="liveScreen" class="screen" hidden>
+  <div class="panel">
+    <h2>Play live</h2>
+    <div id="liveHost" hidden>
+      <p><b>1.</b> Send this invite link to your friend.</p>
+      <textarea id="inviteText" readonly rows="4"></textarea>
+      <div class="buttons"><button id="inviteCopy">Copy</button><button id="inviteShare">Share…</button></div>
+      <p><b>2.</b> Paste the reply code they send back. Keep this page open meanwhile.</p>
+      <textarea id="replyInput" rows="3" placeholder="Paste the reply code here"></textarea>
+      <div class="buttons"><button id="replyPaste">Paste</button><button id="replyConnect" class="primary">Connect</button></div>
+    </div>
+    <div id="liveGuest" hidden>
+      <p>Send this reply code back to your friend, then keep this page open.</p>
+      <textarea id="answerText" readonly rows="4"></textarea>
+      <div class="buttons"><button id="answerCopy">Copy</button><button id="answerShare">Share…</button></div>
+    </div>
+    <div id="liveLobby" hidden>
+      <p id="lobbyText"></p>
+      <div class="buttons"><button id="lobbyChange">Change settings</button><button id="lobbyStart" class="primary">Start match</button></div>
+    </div>
+    <p id="liveStatus" class="muted"></p>
+    <div class="buttons"><button id="liveCancel">Cancel</button></div>
+  </div>
+</section>
+
+<section id="liveMenuScreen" class="screen" hidden>
+  <div class="panel">
+    <h2>Live match</h2>
+    <p class="muted"><span id="liveMenuCode" class="code"></span></p>
+    <div class="buttons"><button id="liveMenuLeave">Leave match</button><button id="liveMenuResume" class="primary">Resume</button></div>
+  </div>
+</section>
+
+<section id="resultScreen" class="screen" hidden>
+  <div class="panel">
+    <div id="resultVerdict"></div>
+    <div class="muted" style="text-align:center"><span id="resultCode" class="code"></span></div>
+    <div class="boards">
+      <div><div class="who">You</div><div class="sc" id="resultMe"></div><canvas id="resultMeCanvas"></canvas></div>
+      <div><div class="who" id="resultPeerWho">Friend</div><div class="sc" id="resultPeer"></div><canvas id="resultPeerCanvas"></canvas></div>
+    </div>
+    <p id="resultNote" class="muted" style="text-align:center"></p>
+    <div class="buttons"><button id="resultChange">Change settings</button></div>
+    <div class="buttons"><button id="resultLeave">Leave</button><button id="resultRematch" class="primary">Rematch</button></div>
+  </div>
+</section>
+
+<div id="peekLayer" hidden><canvas id="peekCanvas"></canvas><div id="peekLabel">FRIEND'S BOARD · tap to close</div></div>
+<div id="countdown" hidden><canvas id="cdCanvas"></canvas></div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Constants. All lengths are in "classic units": 1.0 = the original board
+// height (top wall to dashed line). y grows downward; the dashed line is y = H.
+// ---------------------------------------------------------------------------
+const STRIP = 0.215;                         // turret strip below the dashed line
+// Turret geometry measured from the original: a dome (semicircle) sitting on a
+// rectangle that runs to the page bottom; the barrel pivots at the dome centre.
+const TURRET_GAP = 0.0093;                   // barrel tip (vertical) to dashed line
+const PIVOT_DROP = 0.141;                    // pivot (dome centre) below the dashed line
+const BARREL = PIVOT_DROP - TURRET_GAP;      // pivot to barrel tip
+const DOME_R = 0.0792;                       // dome radius (base is 2*DOME_R wide)
+const SWING_RANGE = 88 * Math.PI / 180;      // ± from vertical
+const GROW_SPEED = 1.2;                      // radius growth, units/s
+const STEP = 1 / 240;                        // fixed update step (turret, animations)
+const SPIN = 0.5;                            // how fast numbers rotate while rolling
+const SWEEP_TIME = 5;                        // turret: seconds from one side to the other
+
+const SETTINGS = [
+  { key: "w", label: "Width",  min: 6, max: 20, def: 10, fmt: v => (v / 10).toFixed(1) },
+  { key: "h", label: "Height", min: 6, max: 20, def: 10, fmt: v => (v / 10).toFixed(1) },
+  { key: "b", label: "Ball",   min: 2, max: 12, def: 5,  fmt: v => (v / 100).toFixed(2) },
+  { key: "p", label: "Power",  min: 6, max: 30, def: 14, fmt: v => (v / 10).toFixed(1) },
+];
+const CLASSIC = { ...Object.fromEntries(SETTINGS.map(s => [s.key, s.def])), r: 0 };   // r: redo allowed (0/1)
+const LS_SETTINGS = "grip321.settings";
+const LS_SCORES = "grip321.scores";
+const LS_VERSION = "grip321.version";
+const DATA_VERSION = "2";      // bumping this wipes stored scores once (v2: physics changed)
+
+// Speed only changes how fast a shot plays back: physics runs in "Normal time"
+// and is fast-forwarded, so the same shot gives exactly the same result at
+// every speed. Not part of the settings code.
+const SPEEDS = [
+  { key: "normal", label: "Normal",    shot: 6 },   // seconds for a classic straight-up shot
+  { key: "fast",   label: "Fast",      shot: 3 },
+  { key: "vfast",  label: "Very fast", shot: 1 },
+];
+const NORMAL_SHOT = 6;
+const speedOf = key => SPEEDS.find(s => s.key === key) || SPEEDS[0];
+
+const pad2 = v => String(v).padStart(2, "0");
+const codeOf = s => `W${pad2(s.w)}-H${pad2(s.h)}-B${pad2(s.b)}-P${pad2(s.p)}-R${s.r ? 1 : 0}`;
+
+// Friction: dv/dt = -v/tau - c  (drag proportional to speed, plus a small
+// constant part so the ball actually comes to rest). The constant part is 1% of
+// the classic launch speed (the "long tail" end), and a classic straight-up
+// shot (1.4 units) takes NORMAL_SHOT seconds of Normal time.
+const FRICTION = (() => {
+  const eps = 0.01, L = Math.log((1 + eps) / eps);
+  const tau = NORMAL_SHOT / L;
+  const v0 = 1.4 / (tau * (1 - eps * L));
+  return { tau, ct: eps * v0 };                        // ct = c * tau (a speed)
+})();
+
+// Collisions with placed balls deliberately copy an old Flash-style bug: the
+// ball moves in fixed frames, any overlap is a hit and reflects the velocity,
+// and nothing pushes the ball back out. A slow, glancing contact can then stay
+// overlapping for several frames and shudder, scoring a hit every frame.
+const FRAME = 1 / 30;                                  // Normal-time seconds per physics frame
+
+const travel = (v0, f) => f.tau * v0 - f.ct * f.tau * Math.log(1 + v0 / f.ct);
+function launchSpeed(power, f) {
+  let lo = 0, hi = 1;
+  while (travel(hi, f) < power) hi *= 2;
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; (travel(mid, f) < power ? lo = mid : hi = mid); }
+  return (lo + hi) / 2;
+}
+
+// ---------------------------------------------------------------------------
+// Storage
+// ---------------------------------------------------------------------------
+function loadJSON(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v ?? fallback; }
+  catch { return fallback; }
+}
+function saveJSON(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+
+function loadSettings() {
+  const s = { ...CLASSIC, ...loadJSON(LS_SETTINGS, {}) };
+  for (const d of SETTINGS) s[d.key] = Math.min(d.max, Math.max(d.min, Math.round(+s[d.key] || d.def)));
+  s.speed = speedOf(s.speed).key;
+  s.r = s.r === 1 ? 1 : 0;
+  return s;
+}
+const scores = () => loadJSON(LS_SCORES, {});
+function bestFor(code) { return scores()[code] || null; }
+function recordScore(code, settings, score) {
+  const all = scores();
+  const prev = all[code];
+  if (prev && prev.score >= score) return false;
+  all[code] = { score, date: new Date().toISOString().slice(0, 10),
+                settings: { w: settings.w, h: settings.h, b: settings.b, p: settings.p, r: settings.r } };
+  saveJSON(LS_SCORES, all);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Game state
+// ---------------------------------------------------------------------------
+if (localStorage.getItem(LS_VERSION) !== DATA_VERSION) {
+  try {
+    localStorage.removeItem(LS_SCORES);
+    localStorage.removeItem("grip321.tuning");
+    localStorage.setItem(LS_VERSION, DATA_VERSION);
+  } catch {}
+}
+let settings = loadSettings();
+let G = null;          // current game
+let nextId = 1;
+
+function newGame(s) {
+  G = {
+    s: { ...s }, code: codeOf(s),
+    W: s.w / 10, H: s.h / 10, r0: s.b / 200, power: s.p / 10,
+    balls: [],         // placed: {id,x,y,r,n,angle,flash}
+    score: 0,
+    turret: { a: -SWING_RANGE, dir: 1 },
+    phase: "aim",      // aim | moving | growing | dead
+    shot: null,        // moving/growing ball
+    effects: [],
+    snapshot: null,    // state just before the last fire
+    redoUsed: false,   // redo already spent for the current shot
+    secondAttempt: false,
+    canRedo: false,
+    lineFlash: 0,
+  };
+  resize();
+  updateHud();
+}
+
+function takeSnapshot() {
+  return {
+    balls: G.balls.map(b => ({ ...b, flash: 0 })),
+    score: G.score,
+    turret: { ...G.turret },
+  };
+}
+function restoreSnapshot(snap) {
+  G.balls = snap.balls.map(b => ({ ...b }));
+  G.score = snap.score;
+  G.turret = { ...snap.turret };
+  G.shot = null;
+  G.effects = [];
+  G.lineFlash = 0;
+  G.phase = "aim";
+}
+
+function fire() {
+  if (!G || G.phase !== "aim" || anyScreenOpen()) return;
+  if (!G.secondAttempt) G.redoUsed = false;
+  const wasSecond = G.secondAttempt;
+  G.secondAttempt = false;
+  G.snapshot = takeSnapshot();
+  G.canRedo = false;
+  const v0 = launchSpeed(G.power, FRICTION);   // stops after exactly `power` units
+  const a = G.turret.a, ux = Math.sin(a), uy = -Math.cos(a);
+  const m = muzzle();
+  G.shot = {
+    x: m.x, y: m.y, px: m.x, py: m.y, r: G.r0,
+    vx: v0 * ux, vy: v0 * uy, acc: 0,
+    angle: a, crossed: false, wasSecond,
+  };
+  G.phase = "moving";
+  updateHud();
+}
+
+function redo() {
+  if (!G || !G.canRedo || !G.snapshot || (G.live && M.me.done)) return;
+  restoreSnapshot(G.snapshot);
+  G.redoUsed = true;
+  G.secondAttempt = true;
+  G.canRedo = false;
+  hide(overScreen);
+  Music.start();
+  updateHud();
+  if (G.live) sendState();
+}
+
+function retake() {
+  const wasSecond = G.shot.wasSecond;
+  restoreSnapshot(G.snapshot);
+  G.secondAttempt = wasSecond;   // a retake keeps the redo status of the shot
+  toast("Retake");
+  updateHud();
+  if (G.live) sendState();
+}
+
+function resolveShot() {
+  G.canRedo = G.s.r === 1 && !G.redoUsed;
+  updateHud();
+  if (G.live) sendState();
+}
+
+function die() {
+  G.phase = "dead";
+  Music.stop();
+  G.lineFlash = 1;
+  const isNew = recordScore(G.code, G.s, G.score);
+  resolveShot();
+  setTimeout(() => { if (G.phase === "dead") showOver(isNew); }, 650);
+}
+
+function hitBall(b, s) {
+  b.n -= 1;
+  if (b.n <= 0) {
+    G.score += 1;
+    G.effects.push({ type: "pop", x: b.x, y: b.y, r: b.r, t: 0, angle: b.angle });
+    b.dead = true;
+  } else {
+    b.flash = 1;
+  }
+  updateHud();
+}
+
+// ---------------------------------------------------------------------------
+// Physics
+// ---------------------------------------------------------------------------
+function update(dt) {
+  if (!G || G.phase === "countdown") return;
+  const paused = anyScreenOpen() && G.phase !== "dead";
+  if (paused) return;
+
+  if (G.phase !== "dead") {
+    const t = G.turret;
+    t.a += t.dir * (2 * SWING_RANGE / SWEEP_TIME) * dt;
+    if (t.a > SWING_RANGE) { t.a = 2 * SWING_RANGE - t.a; t.dir = -1; }
+    if (t.a < -SWING_RANGE) { t.a = -2 * SWING_RANGE - t.a; t.dir = 1; }
+  }
+
+  for (const b of G.balls) if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 3);
+  for (const e of G.effects) e.t += dt;
+  G.effects = G.effects.filter(e => e.t < 0.6);
+  if (G.lineFlash > 0) G.lineFlash = Math.max(0, G.lineFlash - dt * 0.8);
+
+  if (G.phase === "moving") {
+    const s = G.shot;
+    s.acc += dt * NORMAL_SHOT / speedOf(settings.speed).shot;
+    while (G.phase === "moving" && s.acc >= FRAME) { s.acc -= FRAME; physFrame(); }
+  }
+  else if (G.phase === "growing") growShot(dt);
+}
+
+function physFrame() {
+  const s = G.shot, W = G.W, H = G.H;
+  s.px = s.x; s.py = s.y;
+  // Split fast frames so a quick ball can't tunnel through a small one; slow
+  // frames (where the shudder happens) stay whole.
+  const speed0 = Math.hypot(s.vx, s.vy);
+  const n = Math.max(1, Math.ceil(speed0 * FRAME / (s.r * 0.5)));
+  const h = FRAME / n;
+  const { tau, ct } = FRICTION;
+  let speed;
+  for (let i = 0; i < n; i++) {
+    speed = Math.hypot(s.vx, s.vy);
+    const ux = s.vx / speed, uy = s.vy / speed;
+    // exact solution of dv/dt = -v/tau - c over the substep
+    let next = (speed + ct) * Math.exp(-h / tau) - ct, dist, stopped = false;
+    if (next <= 0) {
+      const ts = tau * Math.log((speed + ct) / ct);
+      dist = tau * speed - ct * ts;
+      next = 0; stopped = true;
+    } else {
+      dist = tau * (speed - next) - ct * h;
+    }
+    s.x += ux * dist;
+    s.y += uy * dist;
+    s.vx = ux * next; s.vy = uy * next;
+    s.angle += (dist / s.r) * (ux >= 0 ? 1 : -1) * SPIN;
+    if (stopped) { s.vx = ux * 1e-9; s.vy = uy * 1e-9; }   // keep direction for the checks below
+
+    // walls (mirror the overshoot so no distance is lost)
+    if (s.x - s.r < 0)     { s.x = 2 * s.r - s.x;           s.vx =  Math.abs(s.vx); }
+    if (s.x + s.r > W)     { s.x = 2 * (W - s.r) - s.x;     s.vx = -Math.abs(s.vx); }
+    if (s.y - s.r < 0)     { s.y = 2 * s.r - s.y;           s.vy =  Math.abs(s.vy); }
+
+    // placed balls: fixed, elastic, with the emulated Flash bug (see FRAME):
+    // every overlapping step is a hit and reflects, with no push-out.
+    let removed = false;
+    for (const b of G.balls) {
+      const dx = s.x - b.x, dy = s.y - b.y, d = Math.hypot(dx, dy), min = s.r + b.r;
+      if (d >= min || d === 0) continue;
+      const nx = dx / d, ny = dy / d, vn = s.vx * nx + s.vy * ny;
+      s.vx -= 2 * vn * nx; s.vy -= 2 * vn * ny;
+      G.stats && G.stats.push({ id: b.id, vn, v: Math.hypot(s.vx, s.vy) });
+      hitBall(b, s);
+      if (b.dead) removed = true;
+    }
+    if (removed) G.balls = G.balls.filter(b => !b.dead);
+
+    // dashed line rules
+    if (!s.crossed && s.y + s.r < H) s.crossed = true;
+    if (s.crossed ? s.y + s.r >= H : s.vy > 0) {
+      if (s.crossed) s.y = H - s.r;
+      die();
+      return;
+    }
+    if (stopped) { stopShot(); return; }
+  }
+}
+
+// Turret pivots at the dome centre; the ball sits in the barrel mouth.
+function muzzle(B = G) {
+  const a = B.turret.a;
+  return { x: B.W / 2 + BARREL * Math.sin(a), y: B.H + PIVOT_DROP - BARREL * Math.cos(a) };
+}
+
+function stopShot() {
+  const s = G.shot;
+  if (!s.crossed) { retake(); return; }
+  // The bug lets a ball stop while overlapping another: nudge it out first.
+  for (let k = 0; k < 8; k++) {
+    let moved = false;
+    for (const b of G.balls) {
+      const dx = s.x - b.x, dy = s.y - b.y, d = Math.hypot(dx, dy) || 1e-9, min = s.r + b.r;
+      if (d < min) { s.x = b.x + dx / d * min; s.y = b.y + dy / d * min; moved = true; }
+    }
+    s.x = Math.min(G.W - s.r, Math.max(s.r, s.x));
+    s.y = Math.max(s.r, Math.min(G.H - s.r, s.y));
+    if (!moved) break;
+  }
+  let target = Math.min(s.x, G.W - s.x, s.y, G.H - s.y);
+  for (const b of G.balls) target = Math.min(target, Math.hypot(s.x - b.x, s.y - b.y) - b.r);
+  s.target = Math.max(s.r, target);
+  G.phase = "growing";
+}
+
+function growShot(dt) {
+  const s = G.shot;
+  s.r = Math.min(s.target, s.r + GROW_SPEED * dt);
+  if (s.r >= s.target) {
+    G.balls.push({ id: nextId++, x: s.x, y: s.y, r: s.target, n: 3, angle: s.angle, flash: 0 });
+    G.shot = null;
+    G.phase = "aim";
+    resolveShot();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const DPR = () => Math.min(window.devicePixelRatio || 1, 3);
+function fitCanvas(cv) {
+  const rect = cv.getBoundingClientRect(), dpr = DPR();
+  cv.width = Math.max(1, Math.round(rect.width * dpr));
+  cv.height = Math.max(1, Math.round(rect.height * dpr));
+}
+function resize() { fitCanvas(canvas); }
+
+function drawBall(c, x, y, r, n, angle, opts = {}) {
+  const k = 1 + 0.12 * (opts.flash || 0);
+  c.save();
+  c.translate(x, y);
+  c.scale(k, k);
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fillStyle = opts.flash ? `rgb(255,${255 - 160 * opts.flash},${255 - 60 * opts.flash})` : "#fff";
+  c.fill();
+  c.rotate(angle);
+  // Draw text at a normal pixel size and scale it down: browsers round or
+  // clamp tiny font sizes, which is what pushed the digits off-centre.
+  const FS = 100;
+  c.scale(r * 1.25 / FS, r * 1.25 / FS);
+  c.fillStyle = "#000";
+  c.font = `900 ${FS}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  c.textAlign = "center";
+  c.textBaseline = "alphabetic";
+  const m = c.measureText(String(n));
+  c.fillText(String(n), 0, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  c.restore();
+}
+
+// The burst when a ball is cleared; p goes 0 -> 1.
+function drawPop(c, x, y, r, angle, p, px) {
+  c.save();
+  c.globalAlpha = 1 - p;
+  c.strokeStyle = "#ff5fd2";
+  c.lineWidth = Math.max(2 * px, r * 0.12 * (1 - p));
+  c.beginPath(); c.arc(x, y, r * (1 + 0.5 * p), 0, Math.PI * 2); c.stroke();
+  c.fillStyle = "#fff";
+  for (let i = 0; i < 10; i++) {
+    const ang = angle + i * Math.PI / 5, d = r * (0.6 + 0.9 * p);
+    c.beginPath();
+    c.arc(x + Math.cos(ang) * d, y + Math.sin(ang) * d, r * 0.12 * (1 - p), 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
+// Draw any board B (the live game G, or a friend's board) to canvas cv.
+function drawScene(c, cv, B) {
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.fillStyle = "#0b0b0d";
+  c.fillRect(0, 0, cv.width, cv.height);
+  if (!B) return;
+  const dpr = DPR(), margin = 10 * dpr * Math.min(1, cv.width / (400 * dpr));
+  const W = B.W, H = B.H, worldH = H + STRIP;
+  const scale = Math.min((cv.width - 2 * margin) / W, (cv.height - 2 * margin) / worldH);
+  c.setTransform(scale, 0, 0, scale, (cv.width - W * scale) / 2, (cv.height - worldH * scale) / 2);
+  const px = dpr / scale;              // one CSS pixel in world units
+
+  // board
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, W, H + STRIP);
+  c.strokeStyle = "#888";
+  c.lineWidth = 1.5 * px;
+  c.strokeRect(0, 0, W, H + STRIP);
+
+  // dashed line
+  c.save();
+  const red = B.lineFlash;
+  c.strokeStyle = red > 0 ? `rgb(255,${Math.round(255 * (1 - red))},${Math.round(255 * (1 - red))})` : "#fff";
+  c.lineWidth = (2 + 3 * red) * px;
+  c.setLineDash([0.02, 0.015]);
+  c.beginPath(); c.moveTo(0, H); c.lineTo(W, H); c.stroke();
+  c.restore();
+
+  // everything below is clipped to the board (flat shots hang off the bottom)
+  c.save();
+  c.beginPath(); c.rect(0, 0, W, H + STRIP); c.clip();
+
+  // turret: barrel pivoting at the dome centre, dome + base drawn over it
+  const cx = W / 2, cy = H + PIVOT_DROP;
+  c.save();
+  c.translate(cx, cy);
+  c.rotate(B.turret.a);
+  c.strokeStyle = "#fff";
+  c.lineWidth = 2 * px;
+  const tubeW = B.r0 * 2 + 0.014;
+  c.strokeRect(-tubeW / 2, -BARREL, tubeW, BARREL);
+  c.restore();
+  c.beginPath();
+  c.arc(cx, cy, DOME_R, Math.PI, 0);
+  c.rect(cx - DOME_R, cy, 2 * DOME_R, H + STRIP - cy);
+  c.fillStyle = "#fff";
+  c.fill();
+
+  // placed balls
+  for (const b of B.balls) drawBall(c, b.x, b.y, b.r, b.n, b.angle, { flash: b.flash });
+
+  // pops
+  for (const e of B.effects) drawPop(c, e.x, e.y, e.r, e.angle, e.t / 0.6, px);
+
+  // the shot, or the loaded ball waiting in the barrel mouth
+  if (B.shot) {
+    const s = B.shot, k = B.phase === "moving" ? Math.min(1, s.acc / FRAME) : 1;
+    drawBall(c, s.px + (s.x - s.px) * k, s.py + (s.y - s.py) * k, s.r, 3, s.angle);
+  }
+  else if (B.phase === "aim") { const m = muzzle(B); drawBall(c, m.x, m.y, B.r0, 3, B.turret.a); }
+
+  c.restore();   // clip
+}
+
+function render() {
+  drawScene(ctx, canvas, G);
+  drawCountdown();
+  if (!$("peekLayer").hidden) drawScene(peekCanvas.getContext("2d"), peekCanvas, peerBoard());
+}
+
+// ---------------------------------------------------------------------------
+// Music: generated live with Web Audio (no files). Slow glitchy beat, warm
+// detuned pads, sub bass and a low pulsing chord synth in A minor; a 16-bar loop that
+// varies a little each time round. Starts with a game, stops at game over.
+// ---------------------------------------------------------------------------
+const LS_MUTE = "grip321.muted";
+const Music = (() => {
+  const BPM = 70, S16 = 60 / BPM / 4, SWING = 0.12;
+  // Chords (MIDI notes). 16-bar form: a 4-bar cycle Am9–Fmaj9–Dm9–Em7 played
+  // three times, then a closing line Dm9–Fmaj9–Esus4/E7–Am9 that resolves home.
+  const C = {
+    Am:  { bass: 45, pad: [57, 60, 64, 67, 71], mel: [69, 72, 76, 79, 81] },
+    F:   { bass: 41, pad: [57, 60, 64, 67],     mel: [69, 72, 76, 77, 79] },
+    Dm:  { bass: 38, pad: [57, 60, 64, 65],     mel: [69, 72, 74, 76, 77] },
+    Em:  { bass: 40, pad: [55, 59, 62, 64],     mel: [67, 71, 74, 76, 79] },
+    Es4: { bass: 40, pad: [57, 59, 62, 64],     mel: [69, 71, 74, 76] },
+    E7:  { bass: 40, pad: [56, 59, 62, 64],     mel: [68, 71, 74, 76] },
+  };
+  const CYCLE = [C.Am, C.F, C.Dm, C.Em];
+  // per bar: [chord for first half, chord for second half]
+  const FORM = [
+    ...[0, 1, 2].flatMap(() => CYCLE.map(c => [c, c])),
+    [C.Dm, C.Dm], [C.F, C.F], [C.Es4, C.E7], [C.Am, C.Am],
+  ];
+  // closing melody for bars 13–16, landing on A
+  const ENDING = [
+    { step: 192 + 0, note: 77 }, { step: 192 + 6, note: 76 }, { step: 192 + 10, note: 74 },
+    { step: 208 + 0, note: 72 }, { step: 208 + 8, note: 76 },
+    { step: 224 + 0, note: 74 }, { step: 224 + 8, note: 71 }, { step: 224 + 12, note: 68 },
+    { step: 240 + 0, note: 69 },
+  ];
+  const KICK = [0, 6, 10], SNARE = [4, 12];
+  const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+
+  let ctx = null, out, verb, padBus, padFilter, noise, timer = 0;
+  let playing = false, step = 0, nextTime = 0, motif = [], melody = [], groove = [], curNote = 69;
+  let muted = loadJSON(LS_MUTE, true);    // off by default for now
+
+  function init() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ctx.createDynamicsCompressor();
+    comp.connect(ctx.destination);
+    const tone = ctx.createBiquadFilter(); tone.type = "lowpass"; tone.frequency.value = 4200; tone.Q.value = 0.5;
+    tone.connect(comp);
+    out = ctx.createGain(); out.gain.value = 0; out.connect(tone);
+    // reverb from a generated, decaying noise impulse
+    verb = ctx.createConvolver();
+    const len = ctx.sampleRate * 2.8, ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+    }
+    verb.buffer = ir;
+    const verbGain = ctx.createGain(); verbGain.gain.value = 0.5;
+    verb.connect(verbGain); verbGain.connect(out);
+    // pads share a slowly breathing low-pass filter
+    padFilter = ctx.createBiquadFilter(); padFilter.type = "lowpass";
+    padFilter.frequency.value = 620; padFilter.Q.value = 0.5;
+    const lfo = ctx.createOscillator(), lfoAmt = ctx.createGain();
+    lfo.frequency.value = 0.05; lfoAmt.gain.value = 220;
+    lfo.connect(lfoAmt); lfoAmt.connect(padFilter.frequency); lfo.start();
+    padBus = ctx.createGain(); padBus.gain.value = 1;
+    padFilter.connect(padBus); padBus.connect(out); padBus.connect(verb);
+    noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const nd = noise.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  }
+
+  function env(g, t, a, peak, d) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  }
+  function noiseHit(t, { freq, type = "bandpass", q = 1, peak, dec, send = 0 }) {
+    const src = ctx.createBufferSource(); src.buffer = noise;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); env(g, t, 0.001, peak, dec);
+    src.connect(f); f.connect(g); g.connect(out);
+    if (send) { const s = ctx.createGain(); s.gain.value = send; g.connect(s); s.connect(verb); }
+    src.start(t, Math.random() * 0.5); src.stop(t + dec + 0.05);
+  }
+  function kick(t) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    env(g, t, 0.002, 0.9, 0.32);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.4);
+    noiseHit(t, { freq: 1800, q: 0.7, peak: 0.05, dec: 0.008 });   // soft click
+  }
+  const snare = (t, v = 1) => {
+    noiseHit(t, { freq: 1300, q: 0.8, peak: 0.3 * v, dec: 0.16, send: 0.4 });
+    noiseHit(t, { freq: 3200, q: 0.7, peak: 0.05 * v, dec: 0.03 });
+  };
+  const hat = (t, v) => noiseHit(t, { freq: 5200, q: 0.9, peak: 0.045 * v, dec: 0.02 });
+  const glitch = t => noiseHit(t, { freq: 1500 + Math.random() * 2500, q: 10, peak: 0.08, dec: 0.012 });
+  // low tom for the slow rolls
+  function tom(t, v, f0) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.65, t + 0.3);
+    env(g, t, 0.004, 0.45 * v, 0.42);
+    o.connect(g); g.connect(out);
+    const s = ctx.createGain(); s.gain.value = 0.35; g.connect(s); s.connect(verb);
+    o.start(t); o.stop(t + 0.5);
+    noiseHit(t, { freq: 700, q: 1, peak: 0.08 * v, dec: 0.06 });
+  }
+  // A quick roll that's part of the beat: `hits` fast strokes `gap` apart,
+  // swelling into whatever lands next (a snare or the next downbeat).
+  function roll(t, hits, gap, kind) {
+    for (let k = 0; k < hits; k++) {
+      const p = hits > 1 ? k / (hits - 1) : 1, v = 0.3 + 0.6 * p, tk = t + k * gap;
+      if (kind === "tom") tom(tk, v, 160 - 50 * p);
+      else if (kind === "mix" && k % 2) tom(tk, v, 140 - 30 * p);
+      else snare(tk, 0.55 * v);
+    }
+  }
+  // Where a roll can sit in a bar: [start step, length in steps]. Each lands
+  // on a snare (step 4/12) or the next downbeat.
+  const ROLL_SLOTS = [[2, 2], [10, 2], [14, 2], [8, 4]];
+  const overlaps = (a, b) => a[0] < b[0] + b[1] && b[0] < a[0] + a[1];
+  // The 4-bar drum groove: 1–2 very fast rolls per bar, fixed for the whole
+  // game so every 4 bars feels like the same pattern coming round again.
+  function makeGroove() {
+    return [0, 1, 2, 3].map(() => {
+      const picks = [];
+      for (const slot of ROLL_SLOTS.slice().sort(() => Math.random() - 0.5)) {
+        if (picks.length >= (Math.random() < 0.5 ? 1 : 2)) break;
+        if (!picks.some(p => overlaps(p, slot))) picks.push(slot);
+      }
+      return picks.map(([st0, len]) => ({
+        st0, len, gap: Math.random() < 0.65 ? S16 / 4 : S16 / 3,       // 64ths or 32nd-triplets
+        kind: ["snare", "snare", "tom", "mix"][Math.floor(Math.random() * 4)],
+      }));
+    });
+  }
+
+  function bass(t, m) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "triangle"; o.frequency.value = hz(m - 12 < 30 ? m : m - 12);
+    env(g, t, 0.01, 0.35, 0.5);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.6);
+  }
+  function pad(t, notes, dur) {
+    for (const m of notes) for (const det of [-8, 7]) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = det < 0 ? "sawtooth" : "triangle"; o.frequency.value = hz(m); o.detune.value = det + (Math.random() * 4 - 2);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.018, t + 1.4);
+      g.gain.setValueAtTime(0.018, t + dur - 0.2);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 1.6);
+      o.connect(g); g.connect(padFilter); o.start(t); o.stop(t + dur + 1.7);
+    }
+  }
+  // Low pulsing chord synth: short filtered hits, the top note following the
+  // melody an octave down, with a chord tone underneath.
+  function pulse(t, top, ch, v, len = 0.16) {
+    const lower = [...ch.pad].reverse().find(m => m <= top - 3) ?? top - 5;
+    const f = ctx.createBiquadFilter(); f.type = "lowpass"; f.Q.value = 2;
+    f.frequency.setValueAtTime(300 + 1100 * v, t);
+    f.frequency.exponentialRampToValueAtTime(220, t + len);
+    const g = ctx.createGain(); env(g, t, 0.003, 0.09 * v, len);
+    f.connect(g); g.connect(out);
+    const sGain = ctx.createGain(); sGain.gain.value = 0.25; g.connect(sGain); sGain.connect(verb);
+    for (const m of [top, lower]) for (const [type, det] of [["sawtooth", -6], ["square", 5]]) {
+      const o = ctx.createOscillator();
+      o.type = type; o.frequency.value = hz(m); o.detune.value = det;
+      o.connect(f); o.start(t); o.stop(t + len + 0.05);
+    }
+  }
+  // accent per 16th step; 0 = rest. Leans on the kick (0, 6, 10).
+  const PULSE = [1, 0, .45, .6, 0, .45, .9, 0, .45, .6, 1, 0, .5, 0, .7, .4];
+
+  // A 4-bar motif (a few chord tones per bar, mostly stepwise), repeated three
+  // times, then the fixed closing line. The motif shifts a little each loop.
+  function makeMotif() {
+    const m = [];
+    let idx = 2;
+    for (let bar = 0; bar < 4; bar++) {
+      const ch = CYCLE[bar];
+      for (const st of bar % 2 === 0 ? [0, 6, 10] : [2, 8]) {
+        if (Math.random() < 0.25) continue;
+        idx = Math.max(0, Math.min(ch.mel.length - 1, idx + [-1, 0, 1, 1, -1, 2][Math.floor(Math.random() * 6)]));
+        m.push({ step: bar * 16 + st, note: ch.mel[idx] });
+      }
+    }
+    return m;
+  }
+  function varyMotif(m) {
+    return m.map(n => {
+      if (Math.random() > 0.12) return n;
+      const ch = CYCLE[Math.floor(n.step / 16)];
+      return { ...n, note: ch.mel[Math.floor(Math.random() * ch.mel.length)] };
+    });
+  }
+  function expandMelody() {
+    melody = [0, 64, 128].flatMap(o => motif.map(n => ({ step: n.step + o, note: n.note }))).concat(ENDING)
+      .sort((a, b) => a.step - b.step);
+  }
+
+  function scheduleStep(i, t) {
+    const pos = i % 256, bar = Math.floor(pos / 16), st = pos % 16;
+    if (pos === 0 && i > 0) { motif = varyMotif(motif); expandMelody(); }
+    if (st % 2 === 1) t += SWING * S16;
+    const [ch1, ch2] = FORM[bar], ch = st < 8 ? ch1 : ch2;
+    if (st === 0) pad(t, ch1.pad, (ch1 === ch2 ? 16 : 8) * S16);
+    if (st === 8 && ch1 !== ch2) pad(t, ch2.pad, 8 * S16);
+
+    // rolls for this bar: the groove, a long fill in bar 15, and in the last
+    // bar just a quiet swell back into the top
+    let rolls = groove[bar % 4];
+    if (bar === 14) rolls = [...rolls.filter(r => r.st0 + r.len <= 12), { st0: 12, len: 4, gap: S16 / 4, kind: "mix" }];
+    if (bar === 15) rolls = [{ st0: 12, len: 4, gap: S16 / 4, kind: "snare" }];
+    let rolling = false;
+    for (const r of rolls) {
+      if (st < r.st0 || st >= r.st0 + r.len) continue;
+      rolling = true;
+      if (st === r.st0) roll(t, Math.round(r.len * S16 / r.gap), r.gap, r.kind);
+    }
+
+    if (bar === 15) {                       // the conclusion: one low hit, then space
+      if (st === 0) { kick(t); bass(t, ch.bass); }
+    } else {
+      if ((KICK.includes(st) && !rolling) || (st === 14 && !rolling && Math.random() < 0.15)) { kick(t); bass(t, ch.bass); }
+      if (SNARE.includes(st) && !rolling) snare(t);
+      if (!rolling) {
+        if (st % 4 === 2) hat(t, 0.8);
+        else if (st % 2 === 0 && Math.random() < 0.5) hat(t, 0.45);
+      }
+      if (Math.random() < 0.04) { glitch(t); glitch(t + S16 / 3); glitch(t + 2 * S16 / 3); }
+    }
+    // pulse on the current melody note (the latest one at or before this step)
+    for (const n of melody) if (n.step <= pos) curNote = n.note; else break;
+    if (pos === 0) curNote = melody.length ? melody[0].note : 69;
+    const top = curNote - 12;
+    if (bar === 15) { if (st === 0) pulse(t, top, ch, 1, 2.2); }   // the last chord rings out
+    else if (PULSE[st]) pulse(t, top, ch, PULSE[st] * (0.85 + Math.random() * 0.3));
+  }
+
+  function tick() {
+    if (!ctx) return;
+    while (nextTime < ctx.currentTime + 0.15) { scheduleStep(step, nextTime); nextTime += S16; step++; }
+  }
+
+  function start() {
+    if (muted || playing) return;
+    if (!ctx) {
+      if (!(window.AudioContext || window.webkitAudioContext)) return;   // no Web Audio: play silently
+      try { init(); } catch { ctx = null; return; }
+    }
+    ctx.resume();
+    playing = true;
+    step = 0; nextTime = ctx.currentTime + 0.08;
+    motif = makeMotif(); expandMelody();
+    groove = makeGroove();
+    out.gain.cancelScheduledValues(ctx.currentTime);
+    out.gain.setValueAtTime(0.0001, ctx.currentTime);
+    out.gain.exponentialRampToValueAtTime(0.5, ctx.currentTime + 0.6);
+    clearInterval(timer); timer = setInterval(tick, 25);
+    tick();
+  }
+  function stop() {
+    if (!playing) return;
+    playing = false;
+    clearInterval(timer);
+    const now = ctx.currentTime;
+    out.gain.cancelScheduledValues(now);
+    out.gain.setValueAtTime(Math.max(out.gain.value, 0.0001), now);
+    out.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+  }
+  function setMuted(v) { muted = v; saveJSON(LS_MUTE, v); if (v) stop(); }
+  document.addEventListener("visibilitychange", () => {
+    if (!ctx) return;
+    if (document.hidden) ctx.suspend();
+    else { ctx.resume(); if (playing) nextTime = ctx.currentTime + 0.08; }
+  });
+  return { start, stop, setMuted, get muted() { return muted; } };
+})();
+
+// ---------------------------------------------------------------------------
+// Loop
+// ---------------------------------------------------------------------------
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc += Math.min(0.1, (now - last) / 1000);
+  last = now;
+  while (acc >= STEP) { update(STEP); acc -= STEP; }
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const settingsScreen = $("settingsScreen"), scoresScreen = $("scoresScreen"), overScreen = $("overScreen");
+const liveScreen = $("liveScreen"), liveMenuScreen = $("liveMenuScreen"), resultScreen = $("resultScreen");
+const peekCanvas = $("peekCanvas");
+const SCREENS = [settingsScreen, scoresScreen, overScreen, liveScreen, liveMenuScreen, resultScreen];
+const show = el => { el.hidden = false; };
+const hide = el => { el.hidden = true; };
+const hideScreens = () => SCREENS.forEach(hide);
+const anyScreenOpen = () => SCREENS.some(el => !el.hidden);
+
+function updateHud() {
+  if (!G) return;
+  $("hudScore").textContent = G.score;
+  const best = bestFor(G.code);
+  $("hudMeta").innerHTML = `<span class="code">${G.code}</span><br>best ${best ? best.score : "–"}`;
+  $("redoBtn").hidden = !(G.canRedo && G.phase === "aim");
+  $("peerBtn").hidden = !G.live;
+  $("peerScore").textContent = M.peer.score + (M.peer.lost ? "?" : M.peer.done ? "✓" : "");
+}
+
+let toastTimer = 0;
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 900);
+}
+
+function showOver(isNew) {
+  $("overScore").textContent = G.score;
+  $("overCode").textContent = G.code;
+  const best = bestFor(G.code);
+  $("overBest").textContent = best ? best.score : G.score;
+  $("overNew").hidden = !isNew;
+  $("overRedoBtn").hidden = !G.canRedo;
+  $("overSoloBtns").hidden = !!G.live;
+  $("overFinishBtn").hidden = !(G.live && G.canRedo);
+  $("overLive").hidden = $("overLiveBtns").hidden = !G.live;
+  show(overScreen);
+  if (G.live) {
+    if (!G.canRedo) finishLive();
+    refreshOverLive();
+  }
+}
+
+// stepper + slider rows for the settings screen
+function buildRows(wrapId, defs, getObj, onChange) {
+  const wrap = $(wrapId);
+  wrap.innerHTML = "";
+  for (const d of defs) {
+    const row = document.createElement("div");
+    row.className = "setting";
+    row.innerHTML = `<span>${d.label}</span><button aria-label="less">−</button>
+      <input type="range" min="${d.min}" max="${d.max}" step="1">
+      <button aria-label="more">+</button><span class="val"></span>` +
+      (d.hint ? `<span class="hint">${d.hint}</span>` : "");
+    const [dec, inc] = row.querySelectorAll("button");
+    const input = row.querySelector("input");
+    const set = v => { getObj()[d.key] = Math.min(d.max, Math.max(d.min, v)); onChange(); };
+    dec.onclick = () => set(getObj()[d.key] - 1);
+    inc.onclick = () => set(getObj()[d.key] + 1);
+    input.oninput = () => set(+input.value);
+    d.row = row;
+    wrap.appendChild(row);
+  }
+}
+function refreshRows(defs, obj) {
+  for (const d of defs) {
+    d.row.querySelector("input").value = obj[d.key];
+    d.row.querySelector(".val").textContent = d.fmt(obj[d.key]);
+  }
+}
+
+// speed (not part of the settings code)
+function buildSpeedRow() {
+  const row = $("speedRow");
+  for (const sp of SPEEDS) {
+    const b = document.createElement("button");
+    b.textContent = sp.label;
+    b.dataset.key = sp.key;
+    b.onclick = () => { settings.speed = sp.key; saveJSON(LS_SETTINGS, settings); refreshSettings(); };
+    row.appendChild(b);
+  }
+}
+
+function buildRedoRow() {
+  const row = $("redoRow");
+  for (const [v, label] of [[0, "Off"], [1, "One per shot"]]) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.dataset.v = v;
+    b.onclick = () => { settings.r = v; saveJSON(LS_SETTINGS, settings); refreshSettings(); };
+    row.appendChild(b);
+  }
+}
+
+// settings screen
+// The settings screen doubles as the host's live-match settings (between matches).
+let liveSettingsMode = false;
+function setSettingsMode(live) {
+  liveSettingsMode = live;
+  $("liveSetNote").hidden = $("liveSetRow").hidden = !live;
+  $("soloLiveRow").hidden = $("soloPlayRow").hidden = $("scoresBtn").hidden = live;
+}
+function refreshSettings() {
+  if (liveSettingsMode) sendMatchSettings();
+  refreshRows(SETTINGS, settings);
+  for (const b of $("speedRow").querySelectorAll("button")) b.classList.toggle("on", b.dataset.key === settings.speed);
+  for (const b of $("redoRow").querySelectorAll("button")) b.classList.toggle("on", +b.dataset.v === settings.r);
+  const code = codeOf(settings);
+  $("settingsCode").textContent = code;
+  const best = bestFor(code);
+  $("settingsBest").textContent = best ? best.score : "–";
+  const resumable = G && G.phase !== "dead" && G.code === code;
+  $("resumeBtn").disabled = !resumable;
+}
+function openSettings() {
+  setSettingsMode(false);
+  Music.stop();
+  refreshSettings();
+  hideScreens(); show(settingsScreen);
+}
+
+// score sheet
+function openScores() {
+  const all = scores();
+  const rows = Object.entries(all).sort((a, b) => b[1].score - a[1].score);
+  const body = $("scoresBody");
+  body.innerHTML = "";
+  for (const [code, e] of rows) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="code">${code}</td><td>${e.date}</td><td class="num">${e.score}</td>
+      <td><button>Load</button></td>`;
+    tr.querySelector("button").onclick = () => {
+      if (e.settings) { settings = { ...settings, ...e.settings }; saveJSON(LS_SETTINGS, settings); }
+      hide(scoresScreen); openSettings();
+    };
+    body.appendChild(tr);
+  }
+  $("scoresEmpty").hidden = rows.length > 0;
+  hide(settingsScreen); show(scoresScreen);
+}
+
+
+// ---------------------------------------------------------------------------
+// Live match: WebRTC data channel, set up with two links/codes by hand (no
+// signaling server). Free public STUN only, no TURN.
+//   host: offer -> invite link (#join=...)    guest: answer -> reply code
+// Codes are the SDP, deflate-compressed where supported, base64url-encoded.
+// Everything received from the other side is treated as untrusted data.
+// ---------------------------------------------------------------------------
+const ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
+const M = {                     // match state
+  role: null,                   // "host" | "guest" | null
+  connected: false,
+  s: null,                      // match settings (host's)
+  me: { done: false },
+  peer: { score: 0, W: 1, H: 1, r0: 0.025, balls: [], phase: "aim", done: false, lost: false },
+};
+let pc = null, dc = null;
+
+const b64u = {
+  enc: bytes => { let str = ""; for (const b of bytes) str += String.fromCharCode(b);
+                  return btoa(str).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  dec: str => Uint8Array.from(atob(str.replace(/-/g, "+").replace(/_/g, "/")), ch => ch.charCodeAt(0)),
+};
+async function pack(text) {
+  const bytes = new TextEncoder().encode(text);
+  if (typeof CompressionStream === "function") {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return "z" + b64u.enc(new Uint8Array(await new Response(stream).arrayBuffer()));
+  }
+  return "p" + b64u.enc(bytes);
+}
+async function unpack(code) {
+  const kind = code[0], bytes = b64u.dec(code.slice(1));
+  if (kind === "p") return new TextDecoder().decode(bytes);
+  if (kind !== "z" || typeof DecompressionStream !== "function") throw new Error("unsupported code");
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+}
+function waitIce(conn, ms = 4000) {
+  return new Promise(res => {
+    if (conn.iceGatheringState === "complete") return res();
+    const t = setTimeout(res, ms);
+    conn.addEventListener("icegatheringstatechange", () => {
+      if (conn.iceGatheringState === "complete") { clearTimeout(t); res(); }
+    });
+  });
+}
+
+function liveStatus(msg) { $("liveStatus").textContent = msg; }
+function showLivePart(id) {
+  for (const p of ["liveHost", "liveGuest", "liveLobby"]) $(p).hidden = p !== id;
+  hideScreens(); show(liveScreen);
+}
+
+function closeConnection() {
+  try { dc && dc.close(); } catch {}
+  try { pc && pc.close(); } catch {}
+  pc = dc = null;
+  M.connected = false;
+}
+
+function newPeerConnection() {
+  closeConnection();
+  pc = new RTCPeerConnection({ iceServers: ICE });
+  pc.addEventListener("connectionstatechange", () => {
+    if (!pc) return;
+    const st = pc.connectionState;
+    if (st === "failed" || st === "closed") connectionLost(st === "failed" ? "Connection failed" : "Connection closed");
+    if (st === "disconnected") {
+      const mine = pc;
+      setTimeout(() => { if (pc === mine && pc.connectionState === "disconnected") connectionLost("Connection lost"); }, 5000);
+    }
+  });
+  return pc;
+}
+function wireChannel(ch) {
+  dc = ch;
+  ch.onopen = () => { M.connected = true; onConnected(); };
+  ch.onclose = () => connectionLost("Connection closed");
+  ch.onmessage = e => { try { onMessage(JSON.parse(e.data)); } catch {} };
+}
+function send(msg) { if (dc && dc.readyState === "open") dc.send(JSON.stringify(msg)); }
+
+async function startHosting() {
+  M.role = "host";
+  $("replyInput").value = "";
+  $("inviteText").value = "";
+  showLivePart("liveHost");
+  liveStatus(location.protocol === "file:"
+    ? "Note: opened from a file, so the invite link won't work on your friend's phone. Use the hosted (GitHub Pages) version."
+    : "Preparing invite…");
+  try {
+    newPeerConnection();
+    wireChannel(pc.createDataChannel("game", { ordered: true }));
+    await pc.setLocalDescription(await pc.createOffer());
+    await waitIce(pc);
+    const code = "o1." + await pack(pc.localDescription.sdp);
+    $("inviteText").value = location.href.split("#")[0] + "#join=" + code;
+    if (location.protocol !== "file:") liveStatus("Waiting for the reply code…");
+  } catch (err) {
+    liveStatus("Couldn't create an invite on this browser (" + err.message + ").");
+  }
+}
+
+async function acceptReply() {
+  const m = $("replyInput").value.match(/r1\.([A-Za-z0-9_-]+)/);
+  if (!m) { liveStatus("That doesn't look like a reply code (it starts with r1.)"); return; }
+  if (!pc || pc.signalingState !== "have-local-offer") { liveStatus("This invite has expired. Press Cancel and make a new one."); return; }
+  try {
+    liveStatus("Connecting…");
+    await pc.setRemoteDescription({ type: "answer", sdp: await unpack(m[1]) });
+  } catch (err) {
+    liveStatus("Couldn't use that reply code (" + err.message + "). Make a new invite and try again.");
+  }
+}
+
+async function joinFromInvite(code) {
+  M.role = "guest";
+  $("answerText").value = "";
+  showLivePart("liveGuest");
+  liveStatus("Reading invite…");
+  try {
+    const m = code.match(/^o1\.([A-Za-z0-9_-]+)$/);
+    if (!m) throw new Error("not an invite link");
+    newPeerConnection();
+    pc.ondatachannel = e => wireChannel(e.channel);
+    await pc.setRemoteDescription({ type: "offer", sdp: await unpack(m[1]) });
+    await pc.setLocalDescription(await pc.createAnswer());
+    await waitIce(pc);
+    $("answerText").value = "r1." + (await pack(pc.localDescription.sdp));
+    liveStatus("Waiting for your friend to paste the reply…");
+  } catch (err) {
+    liveStatus("Couldn't join (" + err.message + "). Ask your friend for a new invite.");
+  }
+}
+
+// Host -> guest: the settings the next match will use (shown live on the guest).
+function sendMatchSettings() {
+  if (M.role === "host") send({ t: "settings", s: cleanSettings(settings) });
+}
+function openLiveSettings() {
+  if (M.role !== "host" || M.peer.lost) return;
+  refreshSettings();
+  hideScreens();
+  setSettingsMode(true);
+  refreshSettings();
+  show(settingsScreen);
+}
+function backFromLiveSettings() {
+  setSettingsMode(false);
+  if (M.s && G && G.live) showResult(); else onConnected();
+}
+function hostStartMatch() {
+  const s = cleanSettings(settings);
+  setSettingsMode(false);
+  send({ t: "start", s });
+  startMatch(s);
+}
+
+function onConnected() {
+  sendMatchSettings();
+  liveStatus("");
+  showLivePart("liveLobby");
+  $("lobbyStart").hidden = $("lobbyChange").hidden = M.role !== "host";
+  $("lobbyText").textContent = M.role === "host"
+    ? `Connected! The match will use your settings: ${codeOf(cleanSettings(settings))}.`
+    : "Connected! Waiting for your friend to start the match…" +
+      (M.nextS ? ` Settings: ${codeOf(M.nextS)}.` : "");
+}
+
+function connectionLost(why) {
+  if (!M.role) return;
+  const wasConnected = M.connected;
+  closeConnection();
+  M.peer.lost = true;
+  if (G && G.live) {
+    toast(why);
+    updateHud();
+    maybeShowResult();
+    refreshResult();
+  } else if (!liveScreen.hidden) {
+    liveStatus(why + (wasConnected ? "." : ". Press Cancel and make a new invite."));
+    $("liveLobby").hidden = true;
+  }
+}
+
+function leaveLive() {
+  send({ t: "bye" });
+  closeConnection();
+  M.role = null;
+  if (G) G.live = false;
+  hidePeek();
+  $("peerBtn").hidden = true;
+  openSettings();
+}
+
+// --- match flow ---
+const cleanSettings = o => {
+  const s = {};
+  for (const d of SETTINGS) {
+    const v = Math.round(Number(o && o[d.key]));
+    s[d.key] = Number.isFinite(v) ? Math.min(d.max, Math.max(d.min, v)) : d.def;
+  }
+  s.r = o && o.r === 1 ? 1 : 0;
+  return s;
+};
+
+function startMatch(s) {
+  M.s = s;
+  M.nextS = s;
+  M.me.done = false;
+  M.peer = { score: 0, W: s.w / 10, H: s.h / 10, r0: s.b / 200, balls: [], phase: "aim", done: false, lost: false };
+  hideScreens();
+  hidePeek();
+  Music.stop();
+  newGame(s);
+  G.live = true;
+  G.phase = "countdown";
+  updateHud();
+  CD = { t0: performance.now(), started: false };
+  show($("countdown"));
+  fitCanvas($("cdCanvas"));
+}
+
+// Countdown drawn as a ball: it shows 3, gets "hit" to 2 and 1 (same flash as
+// in the game), then pops with the clearing burst as the match starts.
+const CD_STEP = 0.8, CD_POP = 0.45;
+let CD = null;
+function drawCountdown() {
+  if (!CD) return;
+  const t = (performance.now() - CD.t0) / 1000;
+  if (t >= 3 * CD_STEP && !CD.started) {
+    CD.started = true;
+    if (G && G.live && G.phase === "countdown") { G.phase = "aim"; Music.start(); }
+  }
+  if (t >= 3 * CD_STEP + CD_POP) { CD = null; hide($("countdown")); return; }
+  const cv = $("cdCanvas"), c = cv.getContext("2d");
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, cv.width, cv.height);
+  const S = Math.min(cv.width, cv.height);
+  c.setTransform(S, 0, 0, S, (cv.width - S) / 2, (cv.height - S) / 2);   // unit square, centred
+  const k = Math.floor(t / CD_STEP), local = t - k * CD_STEP, R = 0.16;
+  if (k < 3) {
+    const grow = k === 0 ? Math.min(1, local / 0.18) : 1;
+    const flash = k > 0 ? Math.max(0, 1 - local / 0.35) : 0;
+    drawBall(c, 0.5, 0.5, R * grow, 3 - k, (k - 1) * 0.18, { flash });
+  } else {
+    drawPop(c, 0.5, 0.5, R, 0.3, local / CD_POP, DPR() / S);
+  }
+}
+
+function sendState() {
+  if (!G || !G.live) return;
+  const r4 = v => Math.round(v * 1e4) / 1e4;
+  send({
+    t: "state", score: G.score, phase: G.phase === "dead" ? "dead" : "aim", done: M.me.done,
+    balls: G.balls.map(b => [r4(b.x), r4(b.y), r4(b.r), b.n]),
+  });
+}
+
+function onMessage(msg) {
+  if (!msg || typeof msg !== "object") return;
+  if (msg.t === "start" && M.role === "guest") startMatch(cleanSettings(msg.s));
+  else if (msg.t === "settings" && M.role === "guest") {
+    M.nextS = cleanSettings(msg.s);
+    if (!liveScreen.hidden && !$("liveLobby").hidden) onConnected();
+    refreshResult();
+  }
+  else if (msg.t === "state") {
+    const P = M.peer;
+    P.score = Math.max(0, Math.floor(Number(msg.score) || 0));
+    P.phase = msg.phase === "dead" ? "dead" : "aim";
+    P.done = msg.done === true;
+    P.balls = (Array.isArray(msg.balls) ? msg.balls.slice(0, 2000) : [])
+      .map(b => Array.isArray(b) ? b.map(Number) : [])
+      .filter(b => b.length === 4 && b.every(Number.isFinite))
+      .map(([x, y, r, n]) => ({ x, y, r: Math.max(0, r), n: Math.min(3, Math.max(1, Math.round(n))), angle: 0, flash: 0 }));
+    updateHud();
+    refreshOverLive();
+    maybeShowResult();
+    refreshResult();
+  } else if (msg.t === "bye") connectionLost("Your friend left the match");
+}
+
+function finishLive() {
+  if (!G || !G.live || M.me.done) return;
+  M.me.done = true;
+  G.canRedo = false;
+  $("overRedoBtn").hidden = $("overFinishBtn").hidden = true;
+  sendState();
+  maybeShowResult();
+}
+
+function refreshOverLive() {
+  if (!G || !G.live || overScreen.hidden) return;
+  const P = M.peer;
+  $("overLive").textContent = P.lost ? `Lost contact with your friend (last score ${P.score}).`
+    : P.done ? `Your friend finished with ${P.score}.`
+    : `Your friend is still playing: ${P.score} so far.`;
+}
+
+function maybeShowResult() {
+  if (G && G.live && M.me.done && (M.peer.done || M.peer.lost)) showResult();
+}
+
+function peerBoard() {
+  const P = M.peer;
+  return { W: P.W, H: P.H, r0: P.r0, balls: P.balls, effects: [], shot: null,
+           turret: { a: 0 }, phase: P.phase === "dead" ? "dead" : "peek", lineFlash: P.phase === "dead" ? 1 : 0 };
+}
+
+function showResult() {
+  hidePeek();
+  hideScreens();
+  show(resultScreen);
+  refreshResult();
+}
+function refreshResult() {
+  if (resultScreen.hidden || !G) return;
+  const me = G.score, P = M.peer;
+  $("resultMe").textContent = me;
+  $("resultPeer").textContent = P.score;
+  $("resultPeerWho").textContent = P.lost ? "Friend (disconnected)" : "Friend";
+  $("resultCode").textContent = G.code;
+  $("resultVerdict").textContent = me > P.score ? "You win!" : me < P.score ? "Your friend wins" : "It's a draw";
+  const next = M.role === "host" ? cleanSettings(settings) : (M.nextS || M.s);
+  $("resultRematch").hidden = $("resultChange").hidden = M.role !== "host";
+  $("resultRematch").disabled = $("resultChange").disabled = P.lost;
+  $("resultNote").textContent = P.lost ? "The connection is gone; make a new invite to play again."
+    : (M.role === "host" ? "" : "Waiting for your friend to start the next match… ") + `Next match: ${codeOf(next)}`;
+  for (const [id, B] of [["resultMeCanvas", { ...G, shot: null, phase: "dead", lineFlash: 0 }], ["resultPeerCanvas", { ...peerBoard(), lineFlash: 0 }]]) {
+    const cv = $(id); fitCanvas(cv); drawScene(cv.getContext("2d"), cv, B);
+  }
+}
+
+// watch your friend: tap to open their board, tap anywhere on it to close
+function showPeek() { if (!G || !G.live) return; show($("peekLayer")); fitCanvas(peekCanvas); }
+function hidePeek() { hide($("peekLayer")); }
+for (const id of ["peerBtn", "overPeekBtn"]) $(id).onclick = () => ($("peekLayer").hidden ? showPeek() : hidePeek());
+$("peekLayer").addEventListener("pointerdown", e => { e.preventDefault(); hidePeek(); });
+
+async function copyText(id) {
+  const el = $(id);
+  try { await navigator.clipboard.writeText(el.value); toast("Copied"); }
+  catch { el.focus(); el.select(); try { document.execCommand("copy"); toast("Copied"); } catch { toast("Select and copy it"); } }
+}
+function shareText(id, title) {
+  if (navigator.share) navigator.share({ title, text: $(id).value }).catch(() => {});
+  else copyText(id);
+}
+$("liveBtn").onclick = startHosting;
+$("inviteCopy").onclick = () => copyText("inviteText");
+$("inviteShare").onclick = () => shareText("inviteText", "Join my game");
+$("answerCopy").onclick = () => copyText("answerText");
+$("answerShare").onclick = () => shareText("answerText", "Reply code");
+$("replyPaste").onclick = async () => {
+  try { $("replyInput").value = await navigator.clipboard.readText(); acceptReply(); }
+  catch { $("replyInput").focus(); toast("Long-press the box and paste"); }
+};
+$("replyConnect").onclick = acceptReply;
+$("liveCancel").onclick = leaveLive;
+$("lobbyStart").onclick = hostStartMatch;
+$("resultRematch").onclick = hostStartMatch;
+$("lobbyChange").onclick = openLiveSettings;
+$("resultChange").onclick = openLiveSettings;
+$("liveSetBack").onclick = backFromLiveSettings;
+$("liveSetStart").onclick = hostStartMatch;
+$("resultLeave").onclick = leaveLive;
+$("overFinishBtn").onclick = () => { finishLive(); refreshOverLive(); };
+$("liveMenuResume").onclick = () => { hide(liveMenuScreen); if (G && G.phase !== "dead" && G.phase !== "countdown") Music.start(); };
+$("liveMenuLeave").onclick = leaveLive;
+for (const id of ["inviteShare", "answerShare"]) if (!navigator.share) $(id).hidden = true;
+
+$("menuBtn").onclick = () => {
+  if (G && G.live) {
+    Music.stop();
+    $("liveMenuCode").textContent = G.code;
+    hideScreens(); show(liveMenuScreen);
+  } else openSettings();
+};
+$("redoBtn").onclick = redo;
+$("overRedoBtn").onclick = redo;
+$("overAgainBtn").onclick = () => { hide(overScreen); newGame(G.s); Music.start(); };
+$("overSettingsBtn").onclick = openSettings;
+$("classicBtn").onclick = () => { settings = { ...CLASSIC, speed: settings.speed }; saveJSON(LS_SETTINGS, settings); refreshSettings(); };
+$("scoresBtn").onclick = openScores;
+$("scoresBackBtn").onclick = openSettings;
+$("playBtn").onclick = () => { hide(settingsScreen); newGame(settings); Music.start(); };
+$("resumeBtn").onclick = () => { hide(settingsScreen); updateHud(); Music.start(); };
+function refreshMute() { $("muteBtn").classList.toggle("off", Music.muted); }
+$("muteBtn").onclick = () => {
+  Music.setMuted(!Music.muted);
+  if (!Music.muted && G && G.phase !== "dead" && !anyScreenOpen()) Music.start();
+  refreshMute();
+};
+refreshMute();
+
+canvas.addEventListener("pointerdown", e => { e.preventDefault(); fire(); });
+window.addEventListener("keydown", e => {
+  if (e.target instanceof HTMLInputElement && e.code !== "Space") return;
+  if (e.code === "Space") { e.preventDefault(); fire(); }
+  if (e.key === "r" || e.key === "R") redo();
+});
+window.addEventListener("resize", resize);
+
+buildRows("settingRows", SETTINGS, () => settings, () => { saveJSON(LS_SETTINGS, settings); refreshSettings(); });
+buildSpeedRow();
+buildRedoRow();
+refreshSettings();
+resize();
+if (location.hash.startsWith("#join=")) {
+  const code = decodeURIComponent(location.hash.slice(6));
+  history.replaceState(null, "", location.pathname + location.search);
+  joinFromInvite(code);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
