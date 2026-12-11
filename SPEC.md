@@ -50,10 +50,13 @@ board zooms out rather than changing the ball/power relative to each other.
 ## A shot
 
 1. The ball spawns in the barrel mouth, diameter = `ball` setting, number **3**.
-2. Friction is `dv/dt = -v/τ - c`: mostly drag proportional to speed (it keeps
-   getting slower) plus a small constant part so it comes to rest. The launch
-   speed is solved so that with no interruptions it travels exactly `power`
-   classic units before stopping.
+2. Friction has two phases, for suspense at the end: drag `dv/dt = -v/τ` until
+   the ball is down to a **crawl speed**, then a gentle constant slow-down over
+   the **crawl time** to a stop, so the ball visibly creeps before it settles.
+   τ is solved so the original straight-up shot still takes 6 s of Normal time
+   (a longer crawl makes the fast part quicker). The launch speed is solved so
+   that with no interruptions it travels exactly `power` classic units before
+   stopping.
 3. Bounces off walls and placed balls are **perfectly elastic** (speed kept,
    direction reflected); only friction slows it.
 4. Placed balls are **fixed** — they never move.
@@ -135,8 +138,12 @@ A ball has **crossed** once it is entirely above the dashed line.
 
 Physics runs in "Normal time" and is fast-forwarded, so the same shot gives
 exactly the same result at every speed; speed only changes how long you wait.
-Turret sweep is fixed at 5 s. Friction is fixed at the "long tail" end (the
-constant part is 1% of the classic launch speed).
+Turret sweep is fixed at 5 s. The crawl scales with speed like everything else.
+
+**Feel (temporary tuning)**, a collapsed block on the settings screen: Crawl
+speed (0.4–4 ball widths/s, default 0.4) and Crawl time (0.5–4 s, default
+2), with Reset feel. Per device (localStorage), not part of the settings code
+or high scores, and not synced in live matches. To be fixed in code once tuned.
 
 ## Emulated collision bug (always on, balls only)
 

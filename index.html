@@ -105,6 +105,11 @@
     <div id="settingRows"></div>
     <div class="seg" id="redoRow"><span>Redo</span></div>
     <div class="seg" id="speedRow"><span>Speed</span></div>
+    <details id="feelBox"><summary class="muted">Feel (temporary tuning)</summary>
+      <p class="muted">How the end of a shot creeps. Just for this device; not part of the settings code.</p>
+      <div id="feelRows"></div>
+      <div class="buttons"><button id="feelResetBtn">Reset feel</button></div>
+    </details>
     <div class="muted">Settings: <span id="settingsCode"></span>
       · best: <b id="settingsBest">–</b></div>
     <p id="liveSetNote" class="muted" hidden>Live match settings: your friend sees these change as you set them. Speed is just for you.</p>
@@ -277,16 +282,58 @@ function describeCode(code) {
 }
 const describe = s => describeCode(codeOf(s));
 
-// Friction: dv/dt = -v/tau - c  (drag proportional to speed, plus a small
-// constant part so the ball actually comes to rest). The constant part is 1% of
-// the classic launch speed (the "long tail" end), and a classic straight-up
-// shot (1.4 units) takes NORMAL_SHOT seconds of Normal time.
-const FRICTION = (() => {
-  const eps = 0.01, L = Math.log((1 + eps) / eps);
-  const tau = NORMAL_SHOT / L;
-  const v0 = 1.4 / (tau * (1 - eps * L));
-  return { tau, ct: eps * v0 };                        // ct = c * tau (a speed)
+// Friction in two phases, for suspense at the end of a shot:
+//  1. drag, dv/dt = -v/tau, until the ball is down to the crawl speed vc;
+//  2. a crawl: a gentle constant slow-down, a = vc / crawl time, to a stop.
+// With plain drag the last couple of seconds cover too little to see; the
+// crawl keeps the ball visibly creeping. tau is solved so a classic
+// straight-up shot (1.4 units) still takes NORMAL_SHOT seconds of Normal time,
+// so the fast part gets quicker as the crawl gets longer.
+// FEEL holds the crawl settings (temporary tuning sliders on the settings screen).
+const FEEL_DEFS = [
+  { key: "cs", label: "Crawl speed", min: 2, max: 20, def: 2,         // hundredths of a classic unit per second
+    fmt: v => `${(v / 5).toFixed(1)} balls/s` },
+  { key: "ct", label: "Crawl time",  min: 5, max: 40, def: 20,        // tenths of a second
+    fmt: v => `${(v / 10).toFixed(1)} s` },
+];
+const LS_FEEL = "grip321.feel";
+const FEEL = (() => {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(LS_FEEL)) || {}; } catch {}
+  const f = {};
+  for (const d of FEEL_DEFS) f[d.key] = Math.min(d.max, Math.max(d.min, Math.round(+s[d.key] || d.def)));
+  return f;
 })();
+function makeFriction(feel) {
+  const vc = feel.cs / 100, T2 = feel.ct / 10, a = vc / T2;
+  const D1 = 1.4 - vc * T2 / 2, t1 = NORMAL_SHOT - T2;   // drag phase of the classic shot
+  // D1 = tau (v0 - vc) and t1 = tau ln(v0 / vc): solve for v0
+  let lo = vc * (1 + 1e-9), hi = 1e3;
+  for (let i = 0; i < 200; i++) {
+    const m = (lo + hi) / 2;
+    (D1 / (m - vc) * Math.log(m / vc) > t1 ? lo = m : hi = m);
+  }
+  return { tau: D1 / (lo - vc), vc, a };
+}
+let FRICTION = makeFriction(FEEL);
+
+// One step of h seconds from `speed`: returns the new speed, distance moved,
+// and whether the ball came to rest within the step.
+function frictionStep(speed, h, f) {
+  let dist = 0;
+  if (speed > f.vc) {
+    const tc = f.tau * Math.log(speed / f.vc);        // time until the crawl starts
+    if (h < tc) {
+      const next = speed * Math.exp(-h / f.tau);
+      return { next, dist: f.tau * (speed - next), stopped: false };
+    }
+    dist = f.tau * (speed - f.vc);
+    h -= tc; speed = f.vc;
+  }
+  const next = speed - f.a * h;
+  if (next <= 0) return { next: 0, dist: dist + speed * speed / (2 * f.a), stopped: true };
+  return { next, dist: dist + (speed + next) / 2 * h, stopped: false };
+}
 
 // Collisions with placed balls deliberately copy an old Flash-style bug: the
 // ball moves in fixed frames, any overlap is a hit and reflects the velocity,
@@ -294,7 +341,7 @@ const FRICTION = (() => {
 // overlapping for several frames and shudder, scoring a hit every frame.
 const FRAME = 1 / 30;                                  // Normal-time seconds per physics frame
 
-const travel = (v0, f) => f.tau * v0 - f.ct * f.tau * Math.log(1 + v0 / f.ct);
+const travel = (v0, f) => v0 > f.vc ? f.tau * (v0 - f.vc) + f.vc * f.vc / (2 * f.a) : v0 * v0 / (2 * f.a);
 function launchSpeed(power, f) {
   let lo = 0, hi = 1;
   while (travel(hi, f) < power) hi *= 2;
@@ -398,6 +445,7 @@ function fire() {
     x: m.x, y: m.y, px: m.x, py: m.y, r: G.r0,
     vx: v0 * ux, vy: v0 * uy, acc: 0,
     angle: a, crossed: false, wasSecond,
+    f: FRICTION,                       // friction fixed for the whole shot
   };
   G.phase = "moving";
   updateHud();
@@ -488,20 +536,11 @@ function physFrame() {
   const speed0 = Math.hypot(s.vx, s.vy);
   const n = Math.max(1, Math.ceil(speed0 * FRAME / (s.r * 0.5)));
   const h = FRAME / n;
-  const { tau, ct } = FRICTION;
   let speed;
   for (let i = 0; i < n; i++) {
     speed = Math.hypot(s.vx, s.vy);
     const ux = s.vx / speed, uy = s.vy / speed;
-    // exact solution of dv/dt = -v/tau - c over the substep
-    let next = (speed + ct) * Math.exp(-h / tau) - ct, dist, stopped = false;
-    if (next <= 0) {
-      const ts = tau * Math.log((speed + ct) / ct);
-      dist = tau * speed - ct * ts;
-      next = 0; stopped = true;
-    } else {
-      dist = tau * (speed - next) - ct * h;
-    }
+    const { next, dist, stopped } = frictionStep(speed, h, s.f);   // exact over the substep
     s.x += ux * dist;
     s.y += uy * dist;
     s.vx = ux * next; s.vy = uy * next;
@@ -1573,6 +1612,14 @@ window.addEventListener("resize", resize);
 window.addEventListener("orientationchange", () => setTimeout(resize, 300));
 if (window.visualViewport) visualViewport.addEventListener("resize", resize);
 
+function feelChanged() {
+  try { localStorage.setItem(LS_FEEL, JSON.stringify(FEEL)); } catch {}
+  FRICTION = makeFriction(FEEL);
+  refreshRows(FEEL_DEFS, FEEL);
+}
+buildRows("feelRows", FEEL_DEFS, () => FEEL, feelChanged);
+$("feelResetBtn").onclick = () => { for (const d of FEEL_DEFS) FEEL[d.key] = d.def; feelChanged(); };
+feelChanged();
 buildRows("settingRows", SETTINGS, () => settings, () => { saveJSON(LS_SETTINGS, settings); refreshSettings(); });
 buildSpeedRow();
 buildRedoRow();
