@@ -65,6 +65,7 @@
     word-break: break-all; user-select: text; -webkit-user-select: text; }
   .panel p b { font-weight: 800; }
   button.peer { background: #1d2a3a; border-color: #3a5878; touch-action: none; -webkit-touch-callout: none; }
+  #peerShots { font-size: 11px; opacity: .75; }
   #peekLayer { position: fixed; left: 0; right: 0; bottom: 0; top: calc(56px + env(safe-area-inset-top));
     z-index: 15; background: #0b0b0d; cursor: pointer; }
   #peekLayer canvas { width: 100%; height: 100%; display: block; }
@@ -86,7 +87,7 @@
     <button id="menuBtn" aria-label="Menu">☰</button>
     <div id="hudScore">0</div>
     <div id="hudMeta"></div>
-    <button id="peerBtn" class="peer" hidden title="See your friend's board">👁 <span id="peerScore">0</span></button>
+    <button id="peerBtn" class="peer" hidden title="See your friend's board">👁 <span id="peerScore">0</span><small id="peerShots"></small></button>
     <button id="redoBtn" class="redo" hidden>Redo</button>
     <button id="muteBtn" aria-label="Music on/off">♪</button>
   </header>
@@ -143,6 +144,7 @@
   <div class="panel" style="text-align:center">
     <h2>Game over</h2>
     <div id="overScore">0</div>
+    <div id="overShots" class="muted"></div>
     <div class="muted"><span id="overCode"></span> · best <b id="overBest"></b>
       <span id="overNew" hidden> · new best!</span></div>
     <div class="buttons">
@@ -198,8 +200,8 @@
     <div id="resultVerdict"></div>
     <div class="muted" style="text-align:center"><span id="resultCode"></span></div>
     <div class="boards">
-      <div><div class="who">You</div><div class="sc" id="resultMe"></div><canvas id="resultMeCanvas"></canvas></div>
-      <div><div class="who" id="resultPeerWho">Friend</div><div class="sc" id="resultPeer"></div><canvas id="resultPeerCanvas"></canvas></div>
+      <div><div class="who">You</div><div class="sc" id="resultMe"></div><div class="who" id="resultMeShots"></div><canvas id="resultMeCanvas"></canvas></div>
+      <div><div class="who" id="resultPeerWho">Friend</div><div class="sc" id="resultPeer"></div><div class="who" id="resultPeerShots"></div><canvas id="resultPeerCanvas"></canvas></div>
     </div>
     <p id="resultNote" class="muted" style="text-align:center"></p>
     <div class="buttons"><button id="resultChange">Change settings</button></div>
@@ -348,6 +350,7 @@ function newGame(s) {
     W: s.w / 10, H: s.h / 10, r0: s.b / 200, power: s.p / 10,
     balls: [],         // placed: {id,x,y,r,n,angle,flash}
     score: 0,
+    shots: 0,          // shots that stuck: placed, or the game-over shot (not retakes or redone shots)
     turret: { a: -SWING_RANGE, dir: 1 },
     phase: "aim",      // aim | moving | growing | dead
     shot: null,        // moving/growing ball
@@ -366,12 +369,14 @@ function takeSnapshot() {
   return {
     balls: G.balls.map(b => ({ ...b, flash: 0 })),
     score: G.score,
+    shots: G.shots,
     turret: { ...G.turret },
   };
 }
 function restoreSnapshot(snap) {
   G.balls = snap.balls.map(b => ({ ...b }));
   G.score = snap.score;
+  G.shots = snap.shots;
   G.turret = { ...snap.turret };
   G.shot = null;
   G.effects = [];
@@ -427,6 +432,7 @@ function resolveShot() {
 
 function die() {
   G.phase = "dead";
+  G.shots += 1;
   Music.stop();
   G.lineFlash = 1;
   const isNew = recordScore(G.code, G.s, G.score);
@@ -563,6 +569,7 @@ function growShot(dt) {
   s.r = Math.min(s.target, s.r + GROW_SPEED * dt);
   if (s.r >= s.target) {
     G.balls.push({ id: nextId++, x: s.x, y: s.y, r: s.target, n: 3, angle: s.angle, flash: 0 });
+    G.shots += 1;
     G.shot = null;
     G.phase = "aim";
     resolveShot();
@@ -1003,17 +1010,21 @@ const hide = el => { el.hidden = true; };
 const hideScreens = () => SCREENS.forEach(hide);
 const anyScreenOpen = () => SCREENS.some(el => !el.hidden);
 
+const shotsText = n => `${n} shot${n === 1 ? "" : "s"}`;
+
 function updateHud() {
   if (!G) return;
   $("hudScore").textContent = G.score;
   const best = bestFor(G.code);
-  const [l1, l2] = [document.createElement("div"), document.createElement("div")];
+  const [l1, l2, l3] = [0, 0, 0].map(() => document.createElement("div"));
   l1.textContent = describeCode(G.code); l1.title = l1.textContent;
   l2.textContent = `best ${best ? best.score : "–"}`;
-  $("hudMeta").replaceChildren(l1, l2);
+  l3.textContent = shotsText(G.shots);
+  $("hudMeta").replaceChildren(l1, l2, l3);
   $("redoBtn").hidden = !(G.canRedo && G.phase === "aim");
   $("peerBtn").hidden = !G.live;
   $("peerScore").textContent = M.peer.score + (M.peer.lost ? "?" : M.peer.done ? "✓" : "");
+  $("peerShots").textContent = ` · ${shotsText(M.peer.shots)}`;
 }
 
 let toastTimer = 0;
@@ -1028,6 +1039,7 @@ function toast(msg, ms = 900) {
 
 function showOver(isNew) {
   $("overScore").textContent = G.score;
+  $("overShots").textContent = `cleared in ${shotsText(G.shots)}`;
   $("overCode").textContent = describeCode(G.code);
   const best = bestFor(G.code);
   $("overBest").textContent = best ? best.score : G.score;
@@ -1157,7 +1169,7 @@ const M = {                     // match state
   connected: false,
   s: null,                      // match settings (host's)
   me: { done: false },
-  peer: { score: 0, W: 1, H: 1, r0: 0.025, balls: [], phase: "aim", done: false, lost: false },
+  peer: { score: 0, shots: 0, W: 1, H: 1, r0: 0.025, balls: [], phase: "aim", done: false, lost: false },
 };
 let pc = null, dc = null;
 
@@ -1354,7 +1366,7 @@ function startMatch(s) {
   M.s = s;
   M.nextS = s;
   M.me.done = false;
-  M.peer = { score: 0, W: s.w / 10, H: s.h / 10, r0: s.b / 200, balls: [], phase: "aim", done: false, lost: false };
+  M.peer = { score: 0, shots: 0, W: s.w / 10, H: s.h / 10, r0: s.b / 200, balls: [], phase: "aim", done: false, lost: false };
   hideScreens();
   hidePeek();
   Music.stop();
@@ -1398,7 +1410,7 @@ function sendState() {
   if (!G || !G.live) return;
   const r4 = v => Math.round(v * 1e4) / 1e4;
   send({
-    t: "state", score: G.score, phase: G.phase === "dead" ? "dead" : "aim", done: M.me.done,
+    t: "state", score: G.score, shots: G.shots, phase: G.phase === "dead" ? "dead" : "aim", done: M.me.done,
     balls: G.balls.map(b => [r4(b.x), r4(b.y), r4(b.r), b.n]),
   });
 }
@@ -1414,6 +1426,7 @@ function onMessage(msg) {
   else if (msg.t === "state") {
     const P = M.peer;
     P.score = Math.max(0, Math.floor(Number(msg.score) || 0));
+    P.shots = Math.max(0, Math.floor(Number(msg.shots) || 0));
     P.phase = msg.phase === "dead" ? "dead" : "aim";
     P.done = msg.done === true;
     P.balls = (Array.isArray(msg.balls) ? msg.balls.slice(0, 2000) : [])
@@ -1439,9 +1452,10 @@ function finishLive() {
 function refreshOverLive() {
   if (!G || !G.live || overScreen.hidden) return;
   const P = M.peer;
-  $("overLive").textContent = P.lost ? `Lost contact with your friend (last score ${P.score}).`
-    : P.done ? `Your friend finished with ${P.score}.`
-    : `Your friend is still playing: ${P.score} so far.`;
+  const sh = shotsText(P.shots);
+  $("overLive").textContent = P.lost ? `Lost contact with your friend (last score ${P.score}, ${sh}).`
+    : P.done ? `Your friend finished with ${P.score} in ${sh}.`
+    : `Your friend is still playing: ${P.score} so far, ${sh}.`;
 }
 
 function maybeShowResult() {
@@ -1465,6 +1479,8 @@ function refreshResult() {
   const me = G.score, P = M.peer;
   $("resultMe").textContent = me;
   $("resultPeer").textContent = P.score;
+  $("resultMeShots").textContent = shotsText(G.shots);
+  $("resultPeerShots").textContent = shotsText(P.shots);
   $("resultPeerWho").textContent = P.lost ? "Friend (disconnected)" : "Friend";
   $("resultCode").textContent = describeCode(G.code);
   $("resultVerdict").textContent = me > P.score ? "You win!" : me < P.score ? "Your friend wins" : "It's a draw";

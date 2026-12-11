@@ -95,6 +95,10 @@ A ball has **crossed** once it is entirely above the dashed line.
 ## Score & game over
 
 - Score = number of balls cleared.
+- **Shots** are counted alongside the score: every shot that sticks (a placed
+  ball, or the shot that ends the game). Retakes and redone shots don't count.
+  Shown in the top bar ("14 shots") and on the game-over screen ("cleared in 23
+  shots"). Display only: not stored with high scores and not used for ranking.
 - Game over only by the dashed-line rules above.
 - Game-over screen: score, settings summary, best for these settings, Redo (if
   still available for that shot), Play again, Settings.
@@ -170,7 +174,8 @@ ball stops while overlapping, it is nudged out before growing.
 - Lobby: host taps Start → shared countdown on both, drawn as a ball that
   is "hit" 3 → 2 → 1 (game flash) and then pops (game burst) as play starts.
 - Host's settings (W/H/B/P/R) apply to both; Speed stays per player.
-- Score + board sent after every shot (and on retake/redo/finish).
+- Score, shot count + board sent after every shot (and on retake/redo/finish).
+  The friend's shot count shows on the 👁 button, the "out" screen and the result screen.
 - 👁 button in the top bar shows the friend's score; **tap** it to see their
   board full size (updates live), tap anywhere on it to close. Also "Watch
   your friend" on the "out" screen while waiting.
